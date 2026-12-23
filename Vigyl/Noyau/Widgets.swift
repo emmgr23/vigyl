@@ -930,7 +930,7 @@ extension Widgets {
     func montreLeMacFictif(placés p: [WidgetDeBarre], courbe: (Int, Double, Double) -> [Double]) {
         placés = p
         couleurs = [:]
-        processeur = 23; cœurs = [41, 36, 28, 22, 19, 12, 34, 18, 9, 7, 26, 24]
+        processeur = 23; cœurs = [41, 36, 28, 22, 19, 12, 34, 18, 9, 7]
         gpu = 17
         mémoireUtilisée = 30 * 1_073_741_824; pression = 1
         disqueLibre = 412_000_000_000; disqueTotal = 994_000_000_000

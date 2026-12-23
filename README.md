@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest">Download</a> ·
+  <a href="../../releases">Download</a> ·
   <a href="#what-it-does">What it does</a> ·
   <a href="#the-assistant">The assistant</a> ·
   <a href="#privacy">Privacy</a> ·
@@ -114,7 +114,7 @@ The extension that uses it is included, and still being tested: today, the senso
 
 **You need** macOS 27 or later, on a Mac with Apple silicon.
 
-1. Download the latest version from [Releases](../../releases/latest).
+1. Download the latest version from [Releases](../../releases).
 2. Move **Vigyl** to your **Applications** folder and open it.
 3. For the Network section, macOS asks you to allow the network extension in System Settings.
 

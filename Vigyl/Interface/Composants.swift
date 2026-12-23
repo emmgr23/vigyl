@@ -480,6 +480,23 @@ struct CarteChiffre: View {
     }
 }
 
+// MARK: Le verre de macOS, et son remplaçant sur les captures
+
+extension View {
+    /// Le bouton de verre de macOS. Sur les captures de la page GitHub (Debug seulement), un bouton
+    /// ordinaire : le verre ne se dessine pas hors de l'écran, et « Copy » sortait en noir sur noir
+    /// (vu sur la page le 23 décembre 2026).
+    @ViewBuilder func styleDeVerre(saillant: Bool = false) -> some View {
+        #if DEBUG
+        if MacFictif.actif {
+            if saillant { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+        } else if saillant { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+        #else
+        if saillant { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+        #endif
+    }
+}
+
 // MARK: Bouton Copier, commun au Log et à l'Historique
 
 struct BoutonCopier: View {
@@ -499,7 +516,7 @@ struct BoutonCopier: View {
                 .frame(minWidth: 72)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .buttonStyle(.glassProminent)
+        .styleDeVerre(saillant: true)
         .tint(copié ? .orange : (erreur ? .red : .green))
         .help("Copier tout ce qui est affiché, avec les filtres en cours")
         .modifier(RaccourciFacultatif(touche: raccourci))

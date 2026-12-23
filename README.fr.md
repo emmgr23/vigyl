@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest">Télécharger</a> ·
+  <a href="../../releases">Télécharger</a> ·
   <a href="#ce-quil-fait">Ce qu'il fait</a> ·
   <a href="#lassistant">L'assistant</a> ·
   <a href="#vie-privée">Vie privée</a> ·
@@ -81,7 +81,7 @@ L'extension qui s'en sert est incluse, et encore en test : aujourd'hui, les capt
 
 **Il faut** macOS 27 ou plus récent, sur un Mac à puce Apple.
 
-1. Télécharge la dernière version dans [Releases](../../releases/latest).
+1. Télécharge la dernière version dans [Releases](../../releases).
 2. Mets **Vigyl** dans ton dossier **Applications** et ouvre la.
 3. Pour la rubrique Réseau, macOS te demande d'autoriser l'extension réseau dans Réglages Système.
 

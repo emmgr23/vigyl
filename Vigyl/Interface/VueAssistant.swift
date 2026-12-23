@@ -87,7 +87,7 @@ struct VueAssistant: View {
                               systemImage: "trash")
                             .font(.caption)
                     }
-                    .buttonStyle(.glass).controlSize(.small)
+                    .styleDeVerre().controlSize(.small)
                     .help(effaceUnSujet
                           ? String(localized: "Efface seulement les messages de ce sujet. Les autres conversations restent.", comment: "Aide d'un bouton de l'assistant")
                           : String(localized: "Efface TOUTES les conversations. Aucune mesure n'est perdue : les faits restent dans les rubriques et dans le journal.", comment: "Aide d'un bouton de l'assistant"))
