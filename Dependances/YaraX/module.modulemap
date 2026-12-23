@@ -1,0 +1,7 @@
+// Le module Swift de YARA-X (D100). `link` fait lier la bibliothèque statique sans toucher aux
+// réglages d'édition de liens : importer le module suffit.
+module YaraX {
+    header "yara_x.h"
+    link "yara_x_capi"
+    export *
+}

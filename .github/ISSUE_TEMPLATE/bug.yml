@@ -1,0 +1,19 @@
+name: Something is wrong
+description: Vigyl shows something false, crashes, or slows the Mac
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: What you did and what you saw. A screenshot helps. }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version of Vigyl, description: Settings, About }
+    validations: { required: true }
+  - type: input
+    id: macos
+    attributes: { label: macOS version and Mac model }
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes: { label: Log, description: "Advanced, Traces. Read it before you paste it: it contains names of your apps and addresses of your network." }

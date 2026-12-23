@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Accordée par Apple le 17 décembre 2026 (demande JCTF65MA64), portée par le profil
+	     « Veille Developer ID » (5NFUQMNF65), seul profil où elle figure. -->
+	<key>com.apple.developer.endpoint-security.client</key>
+	<true/>
+	<!-- Le même groupe que le filtre réseau (Narc.entitlements) : il servira à nommer le canal
+	     XPC entre l'app et Veille quand le banc sera devenu un capteur. Le profil l'autorise. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>4YP5DUU8MU.com.emm.Vigyl</string>
+	</array>
+</dict>
+</plist>

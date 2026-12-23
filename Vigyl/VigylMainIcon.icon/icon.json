@@ -1,0 +1,223 @@
+{
+  "fill": "system-light",
+  "groups": [
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.20476,0.44783,0.55355,1.00000",
+                  "display-p3:0.32202,0.70312,0.81738,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 1.3364457554926712,
+                    "y": -1.2808326147387568
+                  },
+                  "stop": {
+                    "x": 0.572825986005849,
+                    "y": 0.9339335317221439
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.17576,0.36316,0.44930,1.00000",
+                  "display-p3:0.32221,0.70303,0.81746,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.9222753107066789,
+                    "y": -0.5336326043622661
+                  },
+                  "stop": {
+                    "x": 0.572825986005849,
+                    "y": 0.9339335317221439
+                  }
+                }
+              }
+            }
+          ],
+          "image-name": "Combined Shape 2.svg",
+          "name": "Combined Shape 2",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              -73.66255231399691,
+              81.96171837424617
+            ]
+          }
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.28638,0.47632,0.91797,1.00000",
+                  "display-p3:0.16664,0.30171,0.81591,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.03153263154468245,
+                    "y": 0.5923585365696895
+                  },
+                  "stop": {
+                    "x": 0.8063572175815759,
+                    "y": 0.5677955956672462
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.16394,0.29395,0.78955,1.00000",
+                  "display-p3:0.14368,0.22473,0.52148,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.06949936828274814,
+                    "y": 0.6016844619300318
+                  },
+                  "stop": {
+                    "x": 0.806222031065169,
+                    "y": 0.5833423720452071
+                  }
+                }
+              }
+            }
+          ],
+          "image-name": "Combined Shape 3.svg",
+          "name": "Combined Shape 3",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              -170.66684796923073,
+              -48.57407009522262
+            ]
+          }
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.27271,0.59473,0.71582,1.00000",
+                  "display-p3:0.39429,0.81543,0.91895,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.8724048848474223,
+                    "y": -0.1444922901775345
+                  },
+                  "stop": {
+                    "x": 0.13470673649111659,
+                    "y": 0.9510435662646199
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.18568,0.42072,0.63283,1.00000",
+                  "display-p3:0.29419,0.63721,0.89062,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.534004092712824,
+                    "y": -0.08048909077610078
+                  },
+                  "stop": {
+                    "x": 0.11819635996663044,
+                    "y": 0.9178767834844836
+                  }
+                }
+              }
+            }
+          ],
+          "image-name": "Combined Shape 4.svg",
+          "name": "Combined Shape 4",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              75.45953046486079,
+              -83.65570230228536
+            ]
+          }
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.37085,0.71143,0.93555,1.00000",
+                  "display-p3:0.22700,0.50952,0.75914,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 1,
+                    "y": 0.4040807476928205
+                  },
+                  "stop": {
+                    "x": 0.3846676343384574,
+                    "y": 0.4263401388434043
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.21191,0.37915,0.87744,1.00000",
+                  "display-p3:0.15076,0.24780,0.66064,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.9535644158953679,
+                    "y": 0.40257236109398115
+                  },
+                  "stop": {
+                    "x": 0.2980454360486943,
+                    "y": 0.443347546205589
+                  }
+                }
+              }
+            }
+          ],
+          "image-name": "Combined Shape.svg",
+          "name": "Combined Shape",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              174.9004526021862,
+              46.77292903387456
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.6
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.2
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

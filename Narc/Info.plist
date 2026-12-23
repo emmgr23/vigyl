@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Une extension SYSTÈME n'utilise pas la clé NSExtension d'une app extension.
+	     Elle déclare ses classes sous NetworkExtension / NEProviderClasses. -->
+	<!-- Présente sur l'EXTENSION, pas seulement sur l'app. Mesuré le 9 septembre 2026 : le filtre
+	     de Little Snitch, qui fonctionne sur cette machine, porte cette clé dans l'Info.plist de son
+	     extension, avec pour valeur le nom de la clé recopié tel quel. Une valeur placeholder dans un
+	     produit vendu veut dire que la clé est exigée, pas qu'elle est affichée. Le nôtre ne l'avait
+	     pas, et macOS répondait « aucune extension appariée ». -->
+	<!-- Traduite par Narc/InfoPlist.xcstrings depuis le 23 septembre 2026 : le script d'installation
+	     l'affichait en anglais, avec le nom « Narc » que l'interface n'emploie plus (D99). -->
+	<key>NSSystemExtensionUsageDescription</key>
+	<string>L'extension réseau de Vigyl regarde les connexions de tes applications et les écrit dans ton journal. Elle ne coupe jamais une connexion tant que tu ne l'as pas décidé.</string>
+	<key>NetworkExtension</key>
+	<dict>
+		<!-- Le nom du service Mach que l'app appelle pour ouvrir le canal XPC de D26.
+		     Il DOIT être préfixé par un groupe d'applications déclaré dans les entitlements :
+		     mesuré le 9 septembre 2026, nesessionmanager a répondu NetworkExtensionErrorDomain
+		     code 6 exactement là dessus, et l'extension a été désinstallée dans la seconde.
+		     $(TeamIdentifierPrefix) donne « 4YP5DUU8MU. », donc cette valeur se résout en
+		     4YP5DUU8MU.com.emm.Vigyl.Narc, préfixée par le groupe 4YP5DUU8MU.com.emm.Vigyl. -->
+		<key>NEMachServiceName</key>
+		<string>$(TeamIdentifierPrefix)com.emm.Vigyl.Narc</string>
+		<key>NEProviderClasses</key>
+		<dict>
+			<key>com.apple.networkextension.filter-data</key>
+			<string>$(PRODUCT_MODULE_NAME).FiltreNarc</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

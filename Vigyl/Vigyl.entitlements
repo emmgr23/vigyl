@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Droit d'installer une extension système. Sans lui, OSSystemExtensionRequest échoue
+	     immédiatement. -->
+	<key>com.apple.developer.system-extension.install</key>
+	<true/>
+	<!-- L'APP porte aussi le droit réseau, pas seulement son extension. Mesuré le 9 septembre 2026
+	     sur Little Snitch, qui fonctionne : son app porte content-filter-provider-systemextension et
+	     dns-proxy-systemextension, en plus de system-extension.install. Vigyl ne le portait pas, et
+	     sysextd refusait en parlant de l'app, pas de l'extension. -->
+	<key>com.apple.developer.networking.networkextension</key>
+	<array>
+		<string>content-filter-provider-systemextension</string>
+	</array>
+	<!-- Groupe d'applications, ajouté le 9 septembre 2026. Il ne sert PAS à partager un
+	     conteneur de fichiers : il sert à nommer le service Mach du canal XPC entre l'app et
+	     l'extension (D26). macOS l'exige, mesuré mot pour mot : « The value of the
+	     NEMachServiceName key must be prefixed with one of the App Groups in the
+	     com.apple.security.application-groups entitlement. »
+	     La forme à identifiant d'équipe est la forme macOS, et les deux profils Developer ID
+	     l'autorisent par leur joker « 4YP5DUU8MU.* », lu dans le profil le 9 septembre 2026. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>4YP5DUU8MU.com.emm.Vigyl</string>
+	</array>
+</dict>
+</plist>

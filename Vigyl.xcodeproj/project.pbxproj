@@ -1,0 +1,701 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 110;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B5443B233050163400C09462 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B5443B223050163400C09462 /* NetworkExtension.framework */; };
+		B5443B2B3050163400C09462 /* com.emm.Vigyl.Narc.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = B5443B203050163400C09462 /* com.emm.Vigyl.Narc.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B5AEF1BC30D47A1B0020520D /* libEndpointSecurity.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = B5AEF1BB30D47A1A0020520D /* libEndpointSecurity.tbd */; };
+		B5AEF1C430D47A1B0020520D /* com.emm.Vigyl.Veille.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = B5AEF1BA30D47A1A0020520D /* com.emm.Vigyl.Veille.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B5443B293050163400C09462 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B544382B304C416500C09462 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B5443B1F3050163400C09462;
+			remoteInfo = Narc;
+		};
+		B5AEF1C230D47A1B0020520D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B544382B304C416500C09462 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B5AEF1B930D47A1A0020520D;
+			remoteInfo = Veille;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B5443B303050163400C09462 /* Embed System Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = Contents/Library/SystemExtensions;
+			dstSubfolder = Wrapper;
+			files = (
+				B5443B2B3050163400C09462 /* com.emm.Vigyl.Narc.systemextension in Embed System Extensions */,
+			);
+			name = "Embed System Extensions";
+		};
+		B5AEF1C930D47A1B0020520D /* Embed System Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "$(SYSTEM_EXTENSIONS_FOLDER_PATH)";
+			dstSubfolder = Product;
+			files = (
+				B5AEF1C430D47A1B0020520D /* com.emm.Vigyl.Veille.systemextension in Embed System Extensions */,
+			);
+			name = "Embed System Extensions";
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		B5443833304C416500C09462 /* Vigyl.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Vigyl.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B5443B203050163400C09462 /* com.emm.Vigyl.Narc.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = com.emm.Vigyl.Narc.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
+		B5443B223050163400C09462 /* NetworkExtension.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NetworkExtension.framework; path = System/Library/Frameworks/NetworkExtension.framework; sourceTree = SDKROOT; };
+		B5AEF1BA30D47A1A0020520D /* com.emm.Vigyl.Veille.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = com.emm.Vigyl.Veille.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
+		B5AEF1BB30D47A1A0020520D /* libEndpointSecurity.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libEndpointSecurity.tbd; path = usr/lib/libEndpointSecurity.tbd; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		B5443B2C3050163400C09462 /* Exceptions for "Narc" folder in "Narc" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = B5443B1F3050163400C09462 /* Narc */;
+		};
+		B5AEF1C530D47A1B0020520D /* Exceptions for "Veille" folder in "Veille" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = B5AEF1B930D47A1A0020520D /* Veille */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		B5443835304C416500C09462 /* Vigyl */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Vigyl;
+			sourceTree = "<group>";
+		};
+		B5443B243050163400C09462 /* Narc */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				B5443B2C3050163400C09462 /* Exceptions for "Narc" folder in "Narc" target */,
+			);
+			path = Narc;
+			sourceTree = "<group>";
+		};
+		B5443C013050163400C09462 /* Partage */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Partage;
+			sourceTree = "<group>";
+		};
+		B5AEF1BD30D47A1B0020520D /* Veille */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				B5AEF1C530D47A1B0020520D /* Exceptions for "Veille" folder in "Veille" target */,
+			);
+			path = Veille;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B5443830304C416500C09462 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		B5443B1D3050163400C09462 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				B5443B233050163400C09462 /* NetworkExtension.framework in Frameworks */,
+			);
+		};
+		B5AEF1B730D47A1A0020520D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				B5AEF1BC30D47A1B0020520D /* libEndpointSecurity.tbd in Frameworks */,
+			);
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B544382A304C416500C09462 = {
+			isa = PBXGroup;
+			children = (
+				B5443835304C416500C09462 /* Vigyl */,
+				B5443B243050163400C09462 /* Narc */,
+				B5443C013050163400C09462 /* Partage */,
+				B5AEF1BD30D47A1B0020520D /* Veille */,
+				B5443B213050163400C09462 /* Frameworks */,
+				B5443834304C416500C09462 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B5443834304C416500C09462 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B5443833304C416500C09462 /* Vigyl.app */,
+				B5443B203050163400C09462 /* com.emm.Vigyl.Narc.systemextension */,
+				B5AEF1BA30D47A1A0020520D /* com.emm.Vigyl.Veille.systemextension */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B5443B213050163400C09462 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				B5443B223050163400C09462 /* NetworkExtension.framework */,
+				B5AEF1BB30D47A1A0020520D /* libEndpointSecurity.tbd */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B5443832304C416500C09462 /* Vigyl */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B544383E304C416600C09462 /* Build configuration list for PBXNativeTarget "Vigyl" */;
+			buildPhases = (
+				B544382F304C416500C09462 /* Sources */,
+				B5443830304C416500C09462 /* Frameworks */,
+				B5443831304C416500C09462 /* Resources */,
+				B5443B303050163400C09462 /* Embed System Extensions */,
+				B5AEF1C930D47A1B0020520D /* Embed System Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B5443B2A3050163400C09462 /* PBXTargetDependency */,
+				B5AEF1C330D47A1B0020520D /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B5443835304C416500C09462 /* Vigyl */,
+				B5443C013050163400C09462 /* Partage */,
+			);
+			name = Vigyl;
+			productName = Vigyl;
+			productReference = B5443833304C416500C09462 /* Vigyl.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B5443B1F3050163400C09462 /* Narc */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B5443B2D3050163400C09462 /* Build configuration list for PBXNativeTarget "Narc" */;
+			buildPhases = (
+				B5443B1C3050163400C09462 /* Sources */,
+				B5443B1D3050163400C09462 /* Frameworks */,
+				B5443B1E3050163400C09462 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				B5443B243050163400C09462 /* Narc */,
+				B5443C013050163400C09462 /* Partage */,
+			);
+			name = Narc;
+			productName = Narc;
+			productReference = B5443B203050163400C09462 /* com.emm.Vigyl.Narc.systemextension */;
+			productType = "com.apple.product-type.system-extension";
+		};
+		B5AEF1B930D47A1A0020520D /* Veille */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B5AEF1C630D47A1B0020520D /* Build configuration list for PBXNativeTarget "Veille" */;
+			buildPhases = (
+				B5AEF1B630D47A1A0020520D /* Sources */,
+				B5AEF1B730D47A1A0020520D /* Frameworks */,
+				B5AEF1B830D47A1A0020520D /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				B5AEF1BD30D47A1B0020520D /* Veille */,
+			);
+			name = Veille;
+			productName = Veille;
+			productReference = B5AEF1BA30D47A1A0020520D /* com.emm.Vigyl.Veille.systemextension */;
+			productType = "com.apple.product-type.system-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B544382B304C416500C09462 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					B5443832304C416500C09462 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					B5443B1F3050163400C09462 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					B5AEF1B930D47A1A0020520D = {
+						CreatedOnToolsVersion = 27.2;
+					};
+				};
+			};
+			buildConfigurationList = B544382E304C416500C09462 /* Build configuration list for PBXProject "Vigyl" */;
+			developmentRegion = fr;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				fr,
+				en,
+				Base,
+			);
+			mainGroup = B544382A304C416500C09462;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B5443834304C416500C09462 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B5443832304C416500C09462 /* Vigyl */,
+				B5443B1F3050163400C09462 /* Narc */,
+				B5AEF1B930D47A1A0020520D /* Veille */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B5443831304C416500C09462 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		B5443B1E3050163400C09462 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		B5AEF1B830D47A1A0020520D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B544382F304C416500C09462 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		B5443B1C3050163400C09462 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		B5AEF1B630D47A1A0020520D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B5443B2A3050163400C09462 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B5443B1F3050163400C09462 /* Narc */;
+			targetProxy = B5443B293050163400C09462 /* PBXContainerItemProxy */;
+		};
+		B5AEF1C330D47A1B0020520D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B5AEF1B930D47A1A0020520D /* Veille */;
+			targetProxy = B5AEF1C230D47A1B0020520D /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		B544383C304C416600C09462 /* Debug configuration for PBXProject "Vigyl" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 4YP5DUU8MU;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		B544383D304C416600C09462 /* Release configuration for PBXProject "Vigyl" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 4YP5DUU8MU;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		B544383F304C416600C09462 /* Debug configuration for PBXNativeTarget "Vigyl" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = VigylMainIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Vigyl/Vigyl.entitlements;
+				CODE_SIGN_IDENTITY = 52F1C2F236F5B789F4DC8301A94445AF281F63EB;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 22;
+				DEVELOPMENT_TEAM = 4YP5DUU8MU;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSSystemExtensionUsageDescription = "Vigyl installe son extension réseau, qui regarde les connexions de tes applications et les écrit dans ton journal. Elle ne coupe jamais une connexion tant que tu ne l'as pas décidé.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Dependances/YaraX",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_CODE_SIGN_FLAGS = "--timestamp";
+				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "Vigyl Developer ID";
+				REGISTER_APP_GROUPS = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Dependances/YaraX";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B5443840304C416600C09462 /* Release configuration for PBXNativeTarget "Vigyl" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = VigylMainIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Vigyl/Vigyl.entitlements;
+				CODE_SIGN_IDENTITY = 52F1C2F236F5B789F4DC8301A94445AF281F63EB;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 22;
+				DEVELOPMENT_TEAM = 4YP5DUU8MU;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSSystemExtensionUsageDescription = "Vigyl installe son extension réseau, qui regarde les connexions de tes applications et les écrit dans ton journal. Elle ne coupe jamais une connexion tant que tu ne l'as pas décidé.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Dependances/YaraX",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_CODE_SIGN_FLAGS = "--timestamp";
+				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "Vigyl Developer ID";
+				REGISTER_APP_GROUPS = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Dependances/YaraX";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		B5443B2E3050163400C09462 /* Debug configuration for PBXNativeTarget "Narc" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Narc/Narc.entitlements;
+				CODE_SIGN_IDENTITY = 52F1C2F236F5B789F4DC8301A94445AF281F63EB;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 22;
+				DEVELOPMENT_TEAM = 4YP5DUU8MU;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Narc/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Vigyl;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_CODE_SIGN_FLAGS = "--timestamp";
+				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl.Narc;
+				PRODUCT_NAME = com.emm.Vigyl.Narc;
+				PROVISIONING_PROFILE_SPECIFIER = "Narc Developer ID";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B5443B2F3050163400C09462 /* Release configuration for PBXNativeTarget "Narc" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Narc/Narc.entitlements;
+				CODE_SIGN_IDENTITY = 52F1C2F236F5B789F4DC8301A94445AF281F63EB;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 22;
+				DEVELOPMENT_TEAM = 4YP5DUU8MU;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Narc/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Vigyl;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_CODE_SIGN_FLAGS = "--timestamp";
+				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl.Narc;
+				PRODUCT_NAME = com.emm.Vigyl.Narc;
+				PROVISIONING_PROFILE_SPECIFIER = "Narc Developer ID";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		B5AEF1C730D47A1B0020520D /* Debug configuration for PBXNativeTarget "Veille" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Veille/Veille.entitlements;
+				CODE_SIGN_IDENTITY = 52F1C2F236F5B789F4DC8301A94445AF281F63EB;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 4YP5DUU8MU;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Veille/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Vigyl;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_CODE_SIGN_FLAGS = "--timestamp";
+				OTHER_LDFLAGS = "-lbsm";
+				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl.Veille;
+				PRODUCT_NAME = com.emm.Vigyl.Veille;
+				PROVISIONING_PROFILE_SPECIFIER = "Veille Developer ID";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B5AEF1C830D47A1B0020520D /* Release configuration for PBXNativeTarget "Veille" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Veille/Veille.entitlements;
+				CODE_SIGN_IDENTITY = 52F1C2F236F5B789F4DC8301A94445AF281F63EB;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 4YP5DUU8MU;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Veille/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Vigyl;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_CODE_SIGN_FLAGS = "--timestamp";
+				OTHER_LDFLAGS = "-lbsm";
+				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl.Veille;
+				PRODUCT_NAME = com.emm.Vigyl.Veille;
+				PROVISIONING_PROFILE_SPECIFIER = "Veille Developer ID";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B544382E304C416500C09462 /* Build configuration list for PBXProject "Vigyl" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B544383C304C416600C09462 /* Debug configuration for PBXProject "Vigyl" */,
+				B544383D304C416600C09462 /* Release configuration for PBXProject "Vigyl" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		B544383E304C416600C09462 /* Build configuration list for PBXNativeTarget "Vigyl" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B544383F304C416600C09462 /* Debug configuration for PBXNativeTarget "Vigyl" */,
+				B5443840304C416600C09462 /* Release configuration for PBXNativeTarget "Vigyl" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		B5443B2D3050163400C09462 /* Build configuration list for PBXNativeTarget "Narc" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B5443B2E3050163400C09462 /* Debug configuration for PBXNativeTarget "Narc" */,
+				B5443B2F3050163400C09462 /* Release configuration for PBXNativeTarget "Narc" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		B5AEF1C630D47A1B0020520D /* Build configuration list for PBXNativeTarget "Veille" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B5AEF1C730D47A1B0020520D /* Debug configuration for PBXNativeTarget "Veille" */,
+				B5AEF1C830D47A1B0020520D /* Release configuration for PBXNativeTarget "Veille" */,
+			);
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B544382B304C416500C09462 /* Project object */;
+	validationLevel = 1;
+}

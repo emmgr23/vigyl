@@ -1,0 +1,8 @@
+name: An idea
+description: Something Vigyl should see, explain or do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes: { label: Your idea, description: "What would you like to understand or do on your Mac?" }
+    validations: { required: true }

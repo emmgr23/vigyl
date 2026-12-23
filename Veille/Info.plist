@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Affichée par macOS quand il demande d'autoriser l'extension. Traduite par
+	     Veille/InfoPlist.xcstrings, comme celle du filtre réseau. -->
+	<key>NSSystemExtensionUsageDescription</key>
+	<string>L'extension de surveillance de Vigyl voit les programmes lancés, les connexions à distance et les lectures de tes fichiers de portefeuilles, et les écrit dans ton journal. Elle n'empêche jamais rien.</string>
+</dict>
+</plist>

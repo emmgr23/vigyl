@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Le SUFFIXE est obligatoire pour une extension système. Mesuré le 8 septembre 2026
+	     sur le filtre de Little Snitch, qui fonctionne sur cette machine et porte
+	     content-filter-provider-systemextension. Avec la valeur legacy, la compilation
+	     passe et macOS ne reconnaît PAS le paquet comme une extension système :
+	     « Extension not found in App bundle ». Le profil Developer ID autorise le suffixe,
+	     le profil de développement géré par Xcode ne l'autorise pas. -->
+	<key>com.apple.developer.networking.networkextension</key>
+	<array>
+		<string>content-filter-provider-systemextension</string>
+	</array>
+	<!-- PAS de com.apple.security.app-sandbox. Une extension système ne tourne pas dans le
+	     bac à sable d'une app : le filtre de Little Snitch porte app-sandbox = false.
+	     Le bac à sable très restrictif dont parle la documentation d'Apple est imposé par
+	     le système au fournisseur de données, ce n'est pas celui d'une app. -->
+	<!-- Groupe d'applications, ajouté le 9 septembre 2026. Il ne sert PAS à partager un
+	     conteneur de fichiers : il sert à nommer le service Mach du canal XPC entre l'app et
+	     l'extension (D26). macOS l'exige, mesuré mot pour mot : « The value of the
+	     NEMachServiceName key must be prefixed with one of the App Groups in the
+	     com.apple.security.application-groups entitlement. »
+	     La forme à identifiant d'équipe est la forme macOS, et les deux profils Developer ID
+	     l'autorisent par leur joker « 4YP5DUU8MU.* », lu dans le profil le 9 septembre 2026. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>4YP5DUU8MU.com.emm.Vigyl</string>
+	</array>
+</dict>
+</plist>

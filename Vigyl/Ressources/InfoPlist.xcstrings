@@ -1,0 +1,48 @@
+{
+  "sourceLanguage" : "fr",
+  "strings" : {
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Vigyl"
+          }
+        }
+      }
+    },
+    "NSHumanReadableCopyright" : {
+      "comment" : "Copyright (human-readable)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : ""
+          }
+        }
+      }
+    },
+    "NSSystemExtensionUsageDescription" : {
+      "comment" : "Pourquoi Vigyl installe une extension système, affiché par macOS",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vigyl installs its network extension, which watches your apps' connections and writes them to your log. It never cuts a connection unless you decide to."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vigyl installe son extension réseau, qui regarde les connexions de tes applications et les écrit dans ton journal. Elle ne coupe jamais une connexion tant que tu ne l'as pas décidé."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
