@@ -4644,16 +4644,24 @@ extension Vigie {
                             fichiers: ["XProtect.yara"], octetsCompilés: 2_400_000,
                             règlesParFichier: [("XProtect.yara", 531), ("XPScripts.yr", 57)],
                             compiléLe: maintenant, duréeCompilationMs: 212, moteur: "YARA-X 1.20.0")
+        // Des noms d'éditeurs inventés : « agent0, agent1 » sur la page GitHub ne montrait rien de ce que la page sait dire.
+        let éditeurs = ["backupmate", "clouddrive", "freeconverter", "musicbox", "notesync", "passkeeper", "photoeditor", "printerkit", "screenshotpro", "videocall", "vpnclient", "weathermenu"]
+        let genres = ["agent", "helper", "launcher", "updater"]
         élémentsShield = (0..<46).map { i in
-            ÉlémentPersistance(id: "exemple.\(i)", emplacement: .agentsUtilisateur, nom: "com.example.agent\(i)", détail: "", empreinte: "",
+            ÉlémentPersistance(id: "exemple.\(i)", emplacement: .agentsUtilisateur, nom: "com.example.\(éditeurs[i / 4]).\(genres[i % 4])", détail: "", empreinte: "",
                                premièreVue: maintenant, dernièreModification: maintenant)
         }
         fichiersSurface = (0..<31).map { i in
             FichierExécutable(chemin: "/exemple/\(i)", famille: .environnement, description: "", empreinte: "", premièreVue: maintenant, dernièreModification: maintenant)
         }
         montreLesFichiersEtLesAlertesFictifs(maintenant)
-        contrôles = (0..<9).map { i in
-            Contrôle(id: "exemple.\(i)", nom: "\(i)", pourquoi: "", commande: "", verdict: .bon("ok"), trace: "", lienRéglages: nil)
+        // Les neuf vrais contrôles, avec les réponses d'un Mac bien réglé. Les textes sont ceux de CapteurPosture, déjà au catalogue.
+        func t(_ clé: String) -> String { Bundle.main.localizedString(forKey: clé, value: clé, table: nil) }
+        contrôles = [("sip", "Intégrité du système (SIP)", "Activée"), ("filevault", "Chiffrement du disque (FileVault)", "Activé"), ("gatekeeper", "Gatekeeper", "Évaluations activées"),
+                     ("xprotect", "Règles XProtect", "5371"), ("parefeu", "Pare-feu Apple", "Activé"), ("ssh", "Session à distance (port 22)", "Aucune écoute"),
+                     ("admin", "Compte quotidien administrateur", "Utilisateur standard"), ("isolement", "Mode Isolement", "Jamais activé"),
+                     ("maj", "Recherche automatique des mises à jour", "Activée")].map { id, nom, v in
+            Contrôle(id: id, nom: t(nom), pourquoi: "", commande: "", verdict: id == "isolement" ? .cléAbsente(t(v)) : .bon(t(v)), trace: "", lienRéglages: nil)
         }
         applicationsVues = 187
         sessionsOuvertes = [SessionOuverte(utilisateur: "alex", ligne: "console", hôte: "", depuis: maintenant)]

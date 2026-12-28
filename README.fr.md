@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="images/icon.png" width="128" alt="Icône de Vigyl, un œil bleu">
+  <img src="images/icon.png" width="96" alt="Icône de Vigyl, un œil bleu">
 </p>
 
 <h1 align="center">Vigyl</h1>
@@ -10,120 +10,289 @@
 </p>
 
 <p align="center">
-  <a href="../../releases">Télécharger</a> ·
-  <a href="#ce-quil-fait">Ce qu'il fait</a> ·
-  <a href="#lassistant">L'assistant</a> ·
+  <a href="../../releases/latest"><b>Télécharger</b></a> ·
+  <a href="#installer">Installer</a> ·
   <a href="#vie-privée">Vie privée</a> ·
   <a href="README.md">English</a>
 </p>
+
+## Tout ce que Vigyl sait faire
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><a href="#assistant-ia"><b>Assistant IA</b></a><br>Demande ce qu'est un programme, un fichier, une connexion. Il répond simplement.</td>
+    <td width="33%" valign="top"><a href="#que-se-passe-t-il-"><b>Que se passe-t-il ?</b></a><br>Un bouton examine ton Mac et te dit quoi faire.</td>
+    <td width="33%" valign="top"><a href="#réseau"><b>Réseau</b></a><br>Vois quelle app parle à internet. Un interrupteur la coupe.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><a href="#analyse-virus"><b>Analyse virus</b></a><br>Chaque programme téléchargé est vérifié. Dépose un fichier pour le vérifier.</td>
+    <td width="33%" valign="top"><a href="#fausses-commandes-clickfix"><b>Fausses commandes</b></a><br>Te prévient quand tu copies une commande dangereuse, avant de coller.</td>
+    <td width="33%" valign="top"><a href="#garde-crypto-expérimental"><b>Garde crypto</b></a><br>Surveille tes portefeuilles, leurs extensions et les adresses copiées.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><a href="#alertes"><b>Alertes</b></a><br>Ce qui a changé en 30 jours. Était-ce toi ? Un clic.</td>
+    <td width="33%" valign="top"><a href="#démarrage"><b>Démarrage</b></a><br>Ce qui se lance tout seul. Désactive, puis réactive.</td>
+    <td width="33%" valign="top"><a href="#défenses"><b>Défenses</b></a><br>Neuf protections de macOS, vérifiées et expliquées.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><a href="#accès-à-distance"><b>Accès à distance</b></a><br>Qui se connecte à ton Mac, et les nouveaux comptes.</td>
+    <td width="33%" valign="top"><a href="#exécution-auto"><b>Exécution auto</b></a><br>Les fichiers qui lancent du code quand tu ouvres un projet.</td>
+    <td width="33%" valign="top"><a href="#identités-dapps"><b>Identités d'apps</b></a><br>Deux apps qui portent la même identité sans le même éditeur.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><a href="#performance"><b>Performance</b></a><br>Pourquoi ton Mac rame, et quelle app en est la cause.</td>
+    <td width="33%" valign="top"><a href="#barre-de-menus"><b>Barre de menus</b></a><br>CPU, GPU, mémoire, disque, réseau, chaleur, ventilateurs et plus.</td>
+    <td width="33%" valign="top"><a href="#barre-de-menus"><b>Batteries</b></a><br>AirPods, souris, clavier, iPhone, iPad et Apple Watch.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><a href="#barre-de-menus"><b>Icônes rangées</b></a><br>Les icônes dont tu n'as pas besoin, rangées sous l'œil.</td>
+    <td width="33%" valign="top"><a href="#nettoyer"><b>Nettoyer</b></a><br>Restes, caches, doublons et gros fichiers, à la corbeille.</td>
+    <td width="33%" valign="top"><a href="#désinstaller"><b>Désinstaller</b></a><br>Plusieurs apps d'un coup, avec ce qu'elles ont laissé.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><a href="#historique-du-disque"><b>Historique du disque</b></a><br>Ce qui a pris ta place, jour par jour.</td>
+    <td width="33%" valign="top"><a href="#pour-les-développeurs"><b>Pour les développeurs</b></a><br>Vieux builds d'Xcode, archives, simulateurs, fichiers d'appareils.</td>
+    <td width="33%" valign="top"><a href="#geler-la-scène"><b>Geler la scène</b></a><br>Un doute ? Garde une photo complète de cet instant.</td>
+  </tr>
+</table>
 
 <p align="center">
   <img src="images/overview.png" width="900" alt="L'accueil de Vigyl">
 </p>
 
-## En quoi Vigyl est différent
+## En quoi il est différent
 
-macOS fait tourner des centaines de programmes que tu n'as jamais ouverts. Leurs noms ne disent rien : `mds_stores`, `trustd`, `WindowServer`. La plupart des outils de sécurité te montrent cette liste, ou te demandent de cliquer Autoriser ou Refuser. Pour répondre, il faut déjà connaître macOS.
+macOS fait tourner des centaines de programmes que tu n'as jamais ouverts : `mds_stores`, `trustd`, `WindowServer`. La plupart des outils de sécurité te montrent cette liste, ou te demandent de cliquer Autoriser ou Refuser. Pour répondre, il faut déjà connaître macOS.
 
-Vigyl prend le problème dans l'autre sens. **Il te dit ce que c'est, d'où ça vient, qui l'a signé, et si tu as quelque chose à faire.** Même si tu ne connais rien à macOS, tu comprends ce qui se passe sur ton Mac.
-
-- **Il explique.** Clic droit sur un programme, un fichier ou une connexion, puis Expliquer.
+- **Il explique.** Ce que c'est, d'où ça vient, qui l'a signé, et si tu as quelque chose à faire.
 - **Il ne t'interrompt pas avec des questions.** Pas de fenêtre Autoriser ou Refuser. Il note ce qu'il voit, et te prévient quand quelque chose paraît grave.
-- **C'est toi qui décides.** Il coupe une app d'internet quand tu le demandes. Une seule exception, pour les portefeuilles crypto, décrite plus bas.
+- **C'est toi qui décides.** Il coupe une app d'internet quand tu le demandes. Seule exception : une app de portefeuille dont la signature a changé.
 - **Il ne dit jamais « ton Mac est sain ».** Il dit ce qu'il a regardé. Un capteur qui ne voit pas est affiché aveugle, jamais en vert.
 
-## L'assistant
+---
+
+# En détail
+
+## Assistant IA
 
 <p align="center">
-  <img src="images/assistant.png" width="900" alt="L'assistant répond : qu'est-ce que mds_stores, est-ce un virus ?">
+  <img src="images/assistant.png" width="900" alt="L'assistant répond : mon Mac rame et je vois mds_stores, est-ce un virus ?">
 </p>
 
-Pose ta question avec tes mots, ou fais un clic droit sur une ligne puis Expliquer. Quelque chose de nouveau est apparu sur ton Mac et tu ne sais pas ce que c'est ? Demande.
+Écris ta question avec tes mots, ou fais un clic droit sur presque n'importe quelle ligne de Vigyl, puis **Expliquer** : un programme, une connexion, un fichier, un réglage, une alerte, un dossier. Chaque réponse dit d'où elle vient :
 
-Chaque réponse dit d'où elle vient :
-
-- **Mesuré par Vigyl** : un fait lu sur ton Mac (signature, emplacement, programme parent, réseau).
+- **Mesuré par Vigyl** : un fait lu sur ton Mac, comme la signature, l'emplacement, le programme parent ou le réseau. Tu as cette partie même sans aucune IA.
 - **Dit par un modèle, pas mesuré** : l'explication écrite par l'IA.
 
-L'assistant est éteint tant que tu n'as pas branché de modèle. Il peut être local, avec **Ollama** ou **LM Studio**, et alors rien ne quitte ton Mac, ou utiliser ta propre clé ChatGPT, Claude, Gemini, Grok, Mistral ou Groq. Rien ne part sans un clic. Quand tu joins un fichier, les clés et les mots de passe sont masqués, et tu peux lire le texte exact avant l'envoi. L'IA ne peut rien supprimer, bloquer ni débloquer.
+**Tu choisis l'IA.** Une IA locale, avec **Ollama** ou **LM Studio**, et rien ne quitte ton Mac. Ou ta propre clé **ChatGPT, Claude, Gemini, Grok, Mistral ou Groq**, ou toute API compatible. Plusieurs ont un palier gratuit. Tant que tu n'en branches pas, l'IA est éteinte.
 
-## Ce qu'il fait
+**Tu peux déposer un fichier** dans la conversation. Les clés et les mots de passe reconnus sont masqués avant, et tu peux lire le texte exact qui part. Si le fichier cache des ordres pour l'IA, Vigyl te les signale.
 
-**Réseau.** Chaque connexion sortante, par app et par destination, avec son débit. Un interrupteur coupe une app. Vigyl te dit quand une app parle pour la première fois.
+**Elle reste à sa place.** Rien ne part sans un clic. L'IA ne peut rien supprimer, bloquer ni débloquer. Les boutons sous une réponse viennent de Vigyl, pas de l'IA.
 
-<p align="center"><img src="images/network.png" width="820" alt="La rubrique Réseau"></p>
+### Que se passe-t-il ?
 
-**Analyse virus.** Chaque programme ou archive que tu télécharges est vérifié tout seul, et tu peux déposer un fichier pour le vérifier. Sur ton Mac, les règles XProtect d'Apple lisent les programmes. Avec tes clés gratuites, son empreinte est cherchée chez VirusTotal et MalwareBazaar. Le fichier ne quitte jamais ton Mac. Chaque ligne dit aussi quelle app l'a apporté, et de quel site.
+Le bouton bleu de l'accueil. Vigyl rassemble tout ce qu'il mesure, te dit ce qui ne va pas avec des mots simples, et te donne les boutons utiles, comme quitter l'app qui prend toute la mémoire. Ça marche sans IA, et tu peux ensuite lui en demander plus.
 
-<p align="center"><img src="images/virus-scan.png" width="820" alt="La page Analyse virus"></p>
+## Réseau
 
-**Sécurité.** Les réglages de macOS qui gardent ton Mac et qui peut y entrer, ce qui démarre tout seul, les fichiers qui s'exécutent à l'ouverture d'un projet, et les apps qui portent la même identité.
+<p align="center">
+  <img src="images/network.png" width="820" alt="La rubrique Réseau">
+</p>
 
-<p align="center"><img src="images/security.png" width="820" alt="La page Sécurité"></p>
+Chaque connexion, par app et par destination, avec son débit et son total depuis minuit. Clique une app pour voir les serveurs à qui elle parle.
 
-**Alertes.** Ce qui a changé sur ton Mac en 30 jours. Le rouge est dangereux, l'orange est un changement : était-ce toi ? Un clic répond. Une ligne modifiée du journal se voit.
+- **Un interrupteur coupe une app**, avec ses programmes assistants. Vigyl compte ce qu'il a arrêté.
+- **Première fois** : Vigyl te dit quand une app parle à internet pour la première fois.
+- **Recherche** par app, adresse ou port.
 
-<p align="center"><img src="images/alerts.png" width="820" alt="La page Alertes"></p>
+Il faut l'extension réseau de Vigyl, que macOS te demande d'autoriser une fois.
 
-**Presse-papiers.** Une attaque courante, appelée ClickFix : une page web te demande de copier une commande et de la coller dans le Terminal « pour prouver que tu es humain ». Vigyl reconnaît la forme de ces commandes **quand tu copies, avant que tu colles**. L'œil de la barre de menus devient rouge. Ce que tu copies n'est jamais écrit sur le disque.
+## Analyse virus
 
-<p align="center"><img src="images/alert.png" width="380" alt="Alerte : commande suspecte copiée"></p>
+<p align="center">
+  <img src="images/virus-scan.png" width="820" alt="La page Analyse virus">
+</p>
 
-**Garde crypto (expérimental).** Vigyl retient qui signe chaque app de portefeuille. Si la signature change, ce que font les voleurs qui remplacent une app par une copie, il coupe le réseau de cette app et liste quoi faire, étape par étape. C'est la seule app qu'il coupe de lui même, et toi seul peux la débloquer. Il faut que l'extension réseau soit active. Il vérifie aussi les extensions de portefeuille de tes navigateurs, et quand une adresse que tu as copiée est remplacée par une autre, il vide le presse-papiers et te prévient. Il n'ouvre jamais ton coffre et ne demande jamais ta phrase de récupération.
+Chaque programme ou archive que tu télécharges est vérifié tout seul. Tu peux aussi déposer n'importe quel fichier.
 
-<p align="center"><img src="images/crypto.png" width="820" alt="La rubrique Crypto"></p>
+- **Sur ton Mac** : les règles XProtect d'Apple, lues avec le moteur YARA-X.
+- **En ligne, si tu ajoutes tes clés gratuites** : son empreinte (SHA-256) est cherchée chez **VirusTotal**, qui réunit environ 70 antivirus, et chez **MalwareBazaar**. Le fichier ne quitte jamais ton Mac.
+- **D'où il vient** : quelle app l'a apporté, quand, et de quel site.
 
-**Barre de menus.** CPU, GPU, mémoire, disque, réseau, batterie et plus. Un clic montre quelles apps s'en servent, et permet de quitter une app bloquée. Aussi la batterie de tes AirPods, de ta souris, de ton clavier, de l'iPhone, de l'iPad et de l'Apple Watch, et les icônes dont tu n'as pas besoin rangées sous l'œil.
+« Personne ne le reconnaît » est une mesure, pas la promesse que le fichier est sûr. Vigyl le dit.
 
-<p align="center"><img src="images/widgets.png" width="820" alt="Les widgets de la barre de menus"></p>
+## Fausses commandes (ClickFix)
 
-**Nettoyer.** Retrouver ce qui ne sert plus : restes des apps retirées, dossiers qu'aucune app ne réclame, caches, ce que tes projets savent refaire, doublons exacts, gros fichiers et apps que tu n'ouvres plus, simulateurs. Chaque ligne dit depuis quand elle dort et ce que Vigyl en conclut : tu peux l'effacer, se refait tout seul, regarde avant, ou sert en ce moment. Tu coches, et tout part à la corbeille. Tes apps sont triées par dernière ouverture, et tu peux en désinstaller plusieurs d'un coup, avec ce qu'elles ont laissé. Les dossiers de portefeuilles, de clés et de mots de passe ne sont jamais proposés. Un doute sur un gros dossier ? Clique « C'est quoi ? » : Vigyl montre ce qu'elle en sait, et tu peux demander à l'IA si tu peux l'effacer.
+<p align="center">
+  <img src="images/alert.png" width="380" alt="Alerte : commande suspecte copiée">
+</p>
 
-<p align="center"><img src="images/cleanup.png" width="820" alt="La page Nettoyer"></p>
+Une attaque courante : une page web te demande de copier une commande et de la coller dans le Terminal « pour prouver que tu es humain ». Vigyl reconnaît la forme de ces commandes **quand tu copies, avant que tu colles**. L'œil de la barre de menus devient rouge et te montre la vraie commande. Ce que tu copies n'est jamais écrit sur le disque.
 
-**Historique du disque.** Tout ce qui s'est ajouté sur ton Mac, jour par jour, avec l'heure et la taille, et si c'est encore là ou effacé depuis. Une courbe suit ta place libre. Vigyl peut te prévenir quand tu perds plus de 10, 20 ou 50 Go en un jour.
+## Garde crypto (expérimental)
 
-**Développement.** Au même endroit : les vieilles compilations d'Xcode, les archives remplacées par un build plus récent, les fichiers système copiés de tes appareils, et les simulateurs qui ne peuvent plus démarrer.
+<p align="center">
+  <img src="images/crypto.png" width="820" alt="Garde crypto : une app de portefeuille coupée du réseau, avec quoi faire étape par étape">
+</p>
 
-<p align="center"><img src="images/space.png" width="820" alt="Historique du disque"></p>
+- **Tes apps de portefeuille.** Vigyl retient qui signe chacune. Si la signature change, ce que font les voleurs qui remplacent une app par une copie, il coupe le réseau de cette app et liste quoi faire, étape par étape. C'est la seule app qu'il coupe de lui-même, et toi seul peux la débloquer. Il faut l'extension réseau.
+- **Tes extensions de portefeuille.** Il vérifie celles de tes navigateurs, et te prévient si une fausse imite un portefeuille connu.
+- **L'adresse que tu copies.** Si une autre la remplace juste après, Vigyl vide le presse-papiers et te prévient.
 
-**Et aussi :** les accès à distance, la performance, la liste des programmes et qui les a lancés, et un dossier d'incident.
+Il n'ouvre jamais ton coffre, et ne demande jamais ta phrase de récupération.
 
-## Endpoint Security, accordée par Apple
+## Alertes
 
-macOS ne donne ses événements de sécurité en temps réel qu'aux apps autorisées par Apple. **Apple a accordé cette autorisation (`com.apple.developer.endpoint-security.client`) à Vigyl en décembre 2026**, sur demande.
+<p align="center">
+  <img src="images/alerts.png" width="820" alt="La page Alertes">
+</p>
 
-L'extension qui s'en sert est incluse, et encore en test : aujourd'hui, les capteurs décrits plus haut n'en dépendent pas. Elle reçoit des notifications, et ne bloque jamais un programme. C'est une permission technique, pas un avis d'Apple sur Vigyl.
+Ce qui a changé sur ton Mac en 30 jours. Le rouge est dangereux, l'orange est un changement : était-ce toi ? Un clic répond.
+
+Chaque ligne du journal porte l'empreinte de la précédente : une ligne changée ou retirée après coup se voit. Tu choisis ce qui te prévient, genre par genre : éteint, silencieux, ou avec le son.
+
+## Sécurité
+
+### Défenses
+
+<p align="center">
+  <img src="images/defenses.png" width="820" alt="Défenses : neuf contrôles">
+</p>
+
+Intégrité du système, FileVault, Gatekeeper, règles XProtect, pare-feu d'Apple, session à distance, compte administrateur, mode Isolement, mises à jour automatiques. Clique pour savoir à quoi ça sert. Quand l'une demande ton attention, Vigyl ouvre la bonne page des Réglages Système.
+
+### Démarrage
+
+<p align="center">
+  <img src="images/security.png" width="820" alt="Démarrage : ce qui se lance tout seul">
+</p>
+
+Agents, démons, éléments d'ouverture, tâches planifiées, profils de shell et extensions système. Vigyl te prévient quand un nouveau apparaît. Tu peux désactiver ceux de ta session en un clic, et les restaurer. Pour ceux du système, il te montre les étapes.
+
+### Exécution auto
+
+Certains fichiers lancent du code quand tu ouvres un projet ou installes un paquet : `mcp.json`, scripts npm, réglages git qui lancent des hooks, tâches d'éditeur, réglages des outils d'IA qui codent. Vigyl les trouve, te dit ce qu'ils lancent, et te prévient quand l'un d'eux change.
+
+### Identités d'apps
+
+macOS accroche tes autorisations à l'identifiant d'une app. Vigyl te montre quand deux apps portent le même sans venir du même éditeur.
+
+### Accès à distance
+
+Les sessions ouvertes, les accès à distance allumés, les nouveaux comptes et administrateurs. Vigyl te dit quand quelqu'un se connecte à ton Mac depuis une autre machine.
+
+## Performance
+
+<p align="center">
+  <img src="images/performance.png" width="820" alt="La page Performance">
+</p>
+
+Le processeur, l'affichage, la pression mémoire et la chaleur, avec l'app responsable.
+
+- **Mon Mac rame maintenant** : un clic garde une photo de l'instant, pour voir ce qui tournait.
+- **Mémoire** : qui la tient, avec Quitter et Forcer à quitter.
+- **Processus** : chaque programme qui tourne, et lequel l'a lancé.
+
+## Barre de menus
+
+<p align="center">
+  <img src="images/widgets.png" width="820" alt="Les widgets de la barre de menus">
+</p>
+
+**Quinze widgets au choix** : CPU, GPU, mémoire, disque, réseau, température, ventilateurs, consommation, batterie, accessoires, temps depuis le démarrage, micro utilisé, connexions coupées aujourd'hui, apps entendues pour la première fois, portefeuilles. Un clic montre quelles apps sont derrière, et permet de quitter une app bloquée. Tu choisis l'ordre, les couleurs, un chiffre ou un graphique.
+
+<p align="center">
+  <img src="images/menu-bar.png" width="820" alt="La page Barre de menus">
+</p>
+
+**Batteries** : AirPods, chaque côté et le boîtier, souris, clavier, iPhone, iPad et Apple Watch.
+
+**Icônes rangées** : mets les icônes des autres apps sous l'œil. Un clic les montre, et elles reviennent toutes si tu quittes Vigyl. Il faut l'accès complet au disque.
+
+## Nettoyer
+
+<p align="center">
+  <img src="images/cleanup.png" width="820" alt="La page Nettoyer">
+</p>
+
+Restes des apps retirées, dossiers qu'aucune app ne réclame, caches, doublons exacts, gros fichiers, vieux installeurs. Chaque ligne dit depuis quand elle dort, et ce que Vigyl en conclut : **tu peux l'effacer**, **se refait tout seul**, **regarde avant**, ou **sert en ce moment**.
+
+Tu coches, et tout part à la corbeille. Les dossiers de portefeuilles, de clés et de mots de passe ne sont jamais proposés. Un doute ? Clique **C'est quoi ?**
+
+### Désinstaller
+
+<p align="center">
+  <img src="images/uninstall.png" width="820" alt="L'onglet Désinstaller">
+</p>
+
+Tes apps, triées par dernière ouverture. Retires-en plusieurs d'un coup. Avant que quoi que ce soit parte, Vigyl te montre ce que chacune a laissé ailleurs.
+
+### Historique du disque
+
+<p align="center">
+  <img src="images/space.png" width="820" alt="Historique du disque">
+</p>
+
+Tout ce qui s'est ajouté sur ton Mac, jour par jour, avec l'heure et la taille, et si c'est encore là. Une courbe suit ta place libre. Vigyl peut te prévenir quand tu perds plus de 10, 20 ou 50 Go en un jour.
+
+### Pour les développeurs
+
+Au même endroit : les vieux builds d'Xcode, les archives remplacées par une plus récente, les fichiers système copiés de tes appareils, les simulateurs qui ne peuvent plus démarrer, les caches de paquets et les modèles d'IA téléchargés.
+
+## Geler la scène
+
+Tu penses que quelque chose est entré ? Un bouton garde un instantané du disque et écrit un dossier : programmes, démarrage, fichiers récents, réglages et dernières lignes du journal, tels qu'ils étaient à cet instant. Tu peux le relire plus tard, ou le donner à quelqu'un qui peut t'aider.
+
+---
 
 ## Installer
 
 **Il faut** macOS 27 ou plus récent, sur un Mac à puce Apple.
 
 1. Télécharge `Vigyl-….dmg` dans la [dernière version](../../releases/latest).
-2. Ouvre le DMG, glisse **Vigyl** sur **Applications**, puis ouvre la depuis là.
+2. Ouvre le DMG, glisse **Vigyl** sur **Applications**, puis ouvre-le depuis là.
 3. Pour la rubrique Réseau, macOS te demande d'autoriser l'extension réseau dans Réglages Système.
 
-Vigyl est signée avec un Developer ID et notarisée par Apple. Elle est en français et en anglais. Quand une nouvelle version sort, elle la propose : clic droit sur l'œil, puis Mettre à jour.
+Vigyl est signé avec un Developer ID et notarisé par Apple. Il est en français et en anglais. Quand une nouvelle version sort, il la propose : clic droit sur l'œil, puis Mettre à jour.
 
-**C'est une première version.** Elle tourne tous les jours sur le Mac de son auteur, et sur peu d'autres pour l'instant. Si quelque chose cloche, ouvre Retours, à côté des Réglages, pour le signaler en privé, ou [ouvre un ticket](../../issues/new/choose).
+**C'est une première version.** Elle tourne tous les jours sur le Mac de son auteur, et sur peu d'autres pour l'instant. Si quelque chose cloche, ou si tu as une idée, ouvre **Retours**, à côté des Réglages. Tu écris directement au développeur, et la réponse arrive dans l'app. Tu peux aussi [ouvrir un ticket](../../issues/new/choose).
 
 ## Vie privée
 
-- Pas de compte, pas de télémétrie, pas de serveur.
-- Le journal, les réglages et la quarantaine restent sur ton Mac.
-- Vigyl utilise internet pour quatre choses. L'IA en ligne que tu branches et la vérification des empreintes sont éteintes tant que tu ne les as pas réglées. Une fois par jour, il demande à GitHub le numéro de la dernière version, et n'envoie rien d'autre. Ça se coupe dans les Réglages. Et quand tu signales un problème ou proposes une idée depuis Vigyl, ça passe par l'iCloud d'Apple. Les signalements sont privés : toi seul et le développeur les lisez. Le log technique joint ne contient ni ton nom, ni tes fichiers, ni les sites que tes apps contactent, et un interrupteur permet de ne pas le joindre. Les idées sont publiques. Si tu n'ouvres jamais cette page, Vigyl ne contacte jamais iCloud.
-- Les clés d'API sont dans le trousseau de macOS.
-- Vigyl ne demande jamais ton mot de passe. Une fenêtre qui le fait en son nom n'est pas Vigyl. Quand tu désinstalles une app qui appartient au système, c'est le Finder qui le demande, en son nom, et Vigyl ne le voit jamais.
+- **Pas de compte, pas de télémétrie, pas de serveur.** Le journal, les réglages et la quarantaine restent sur ton Mac.
+- **Vigyl utilise internet pour quatre choses**, et rien d'autre :
+  - l'IA en ligne que tu branches, éteinte tant que tu ne l'as pas réglée ;
+  - la recherche d'empreintes d'Analyse virus, éteinte tant que tu n'as pas ajouté de clé ;
+  - une fois par jour, il demande à GitHub le numéro de la dernière version. Ça se coupe dans les Réglages ;
+  - Retours, par l'iCloud d'Apple. Si tu n'ouvres jamais cette page, Vigyl ne contacte jamais iCloud.
+- **Les signalements sont privés** : toi seul et le développeur les lisez. Le log technique joint ne contient ni ton nom, ni tes fichiers, ni les sites que tes apps contactent, et un interrupteur permet de ne pas le joindre. Les idées sont publiques.
+- **Les clés d'API** sont dans le trousseau de macOS.
+- **Vigyl ne demande jamais ton mot de passe.** Une fenêtre qui le fait en son nom n'est pas Vigyl. Quand tu désinstalles une app qui appartient au système, c'est le Finder qui le demande, en son nom, et Vigyl ne le voit jamais.
+
+## Endpoint Security, accordée par Apple
+
+macOS ne donne ses événements de sécurité en temps réel qu'aux apps autorisées par Apple. **Apple a accordé cette autorisation (`com.apple.developer.endpoint-security.client`) à Vigyl en décembre 2026**, sur demande.
+
+L'extension qui s'en sert est incluse, et encore en test : aujourd'hui, les fonctions décrites plus haut n'en dépendent pas. Elle reçoit des notifications, et ne bloque jamais un programme. C'est une permission technique, pas un avis d'Apple sur Vigyl.
 
 ## Limites
 
 - Vigyl n'est pas un antivirus, et ne remplace pas les protections de macOS.
-- Un programme qui contrôle déjà tout le Mac peut aveugler n'importe quel outil de sécurité, celui ci compris.
+- Un programme qui contrôle déjà tout le Mac peut aveugler n'importe quel outil de sécurité, celui-ci compris.
 - Une explication écrite par une IA peut être fausse. C'est pour ça qu'elle est étiquetée.
 
 ## Apps proches
 
 Si tu utilises ou cherches l'une d'elles, Vigyl couvre une partie de ce qu'elles font, dans une seule app : [LuLu](https://github.com/objective-see/LuLu) ou Little Snitch pour les connexions, [Stats](https://github.com/exelban/stats) ou iStat Menus pour la barre de menus, [Pearcleaner](https://github.com/alienator88/Pearcleaner) ou CleanMyMac pour le ménage. Chacune va plus loin dans son domaine. Vigyl n'est lié à aucune d'elles.
+
+## Le construire toi-même
+
+Swift, SwiftUI, Xcode 27. Voir [CONTRIBUTING.md](CONTRIBUTING.md). Une faille ? Lis [SECURITY.md](SECURITY.md) avant d'ouvrir un ticket.
+
+## Autres apps du même développeur
+
+[Remote Desktop](https://apps.apple.com/app/id6825457720) · [NabuKey](https://apps.apple.com/app/id6807318805) · [Silim](https://apps.apple.com/app/id6804481963) · [Plasma Ball](https://apps.apple.com/app/id6807157622) · [Calib](https://apps.apple.com/app/id6832501235) · [Synapsdex](https://chromewebstore.google.com/detail/synapsdex/dlbcdaecibhalkjebnjoaklfmakjfoml) · [emmgr.dev](https://emmgr.dev/apps)
 
 ## Licence
 

@@ -44,6 +44,8 @@ import SwiftUI
         await capture("settings", 900, 2_700) { VueRéglages().environment(v).environment(MacFictif.assistant(ouvert: false)) }
         await capture("apps", 1100, 900) { ScrollView { GrilleDesApps().padding(24) }.background(Thème.fenêtre) }
         await capture("apps-clair", 1100, 900, sombre: false) { ScrollView { GrilleDesApps().padding(24) }.background(Thème.fenêtre) }
+        await capture("performance", 1280, 860) { fenêtre(.performance, vigie: v) }
+        await capture("defenses", 1280, 860) { fenêtre(.posture, vigie: v) }
         await capture("widgets", 1240, 580, nue: true) { bureau(v, w) }
         Nettoyage.partagé.montreLeMacFictif(MacFictif.nettoyage, sensibles: 3, programmes: 187)
         await capture("cleanup", 1280, 860) { fenêtre(.ménage, vigie: v) }
@@ -54,6 +56,7 @@ import SwiftUI
         await capture("journal", 1280, 1300) { fenêtre(.ménage, vigie: v) }
         // Le panneau de l'œil : des apps d'Apple tiennent lieu d'icônes masquées.
         IcônesDeLaBarre.partagé.montreLeMacFictif(.prêt, MacFictif.icônesRangées, masquées: Set(MacFictif.icônesRangées.map(\.id)))
+        await capture("menu-bar", 1280, 860) { fenêtre(.widgets, vigie: v) }
         await capture("eye", 380, 420, nue: true) { Console().environment(v).frame(maxHeight: .infinity, alignment: .top).background(Color(red: 0.13, green: 0.14, blue: 0.17)) }
         let a = MacFictif.vigie(alerte: true)
         await capture("alert", 380, 860, nue: true) { Console().environment(a).frame(maxHeight: .infinity, alignment: .top).background(Color(red: 0.13, green: 0.14, blue: 0.17)) }
