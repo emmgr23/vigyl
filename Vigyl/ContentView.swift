@@ -1261,10 +1261,12 @@ struct VueIntégrité: View {
                         .surfaceDeCarte()
                     }
                     droitsDétenus
-                    Button("Afficher le journal dans le Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([vigie.dossierJournal])
+                    if Développeur.partagé.visible {
+                        Button("Afficher le journal dans le Finder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([vigie.dossierJournal])
+                        }
+                        .buttonStyle(.neutre)
                     }
-                    .buttonStyle(.neutre)
                     if let e = vigie.dernièreErreur {
                         Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.callout)
                     }

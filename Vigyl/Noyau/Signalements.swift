@@ -284,7 +284,7 @@ nonisolated struct ProblèmeConnu: Identifiable, Hashable, Sendable {
     // MARK: Les fichiers, à la demande
 
     func log(_ id: String, _ rang: Int) async -> URL? {
-        guard let u = await fichier(id, "journaux", rang), let d = try? Data(contentsOf: u) else { return nil }
+        guard compte.admin, let u = await fichier(id, "journaux", rang), let d = try? Data(contentsOf: u) else { return nil }
         let f = FileManager.default.temporaryDirectory.appending(path: "Vigyl-\(id.suffix(6))-\(rang + 1).log")
         return (try? Data(LogDeSignalement.lis(d).utf8).write(to: f)) == nil ? nil : f
     }
