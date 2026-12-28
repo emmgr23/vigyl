@@ -106,9 +106,12 @@ nonisolated struct CapteurPosture: Capteur {
 
     private func sip() async -> Contrôle {
         await contrôle(id: "sip", nom: String(localized: "Intégrité du système (SIP)", comment: "Nom d'un controle de securite de macOS"),
-                       pourquoi: String(localized: "Empêche même la racine de modifier le système. Ne sera jamais désactivé.", comment: "Pourquoi ce controle compte, en une phrase"),
+                       pourquoi: String(localized: "Empêche même un administrateur de modifier macOS.", comment: "Pourquoi ce controle compte, en une phrase"),
                        exécutable: "/usr/bin/csrutil", arguments: ["status"], lien: nil) { sortie in
-            sortie.contains("enabled") ? .bon(String(localized: "Activée", comment: "Verdict d'un controle : etat attendu")) : .àRegarder(String(localized: "Désactivée", comment: "Verdict d'un controle : etat a regarder"))
+            // Une configuration partielle liste ses morceaux, « Kext Signing: enabled » compris :
+            // chercher « enabled » n'importe où la prenait pour une protection entière.
+            if sortie.contains("Custom Configuration") { return .àRegarder(String(localized: "Partielle", comment: "Verdict d'un controle : protection en partie désactivée")) }
+            return sortie.contains("status: enabled") ? .bon(String(localized: "Activée", comment: "Verdict d'un controle : etat attendu")) : .àRegarder(String(localized: "Désactivée", comment: "Verdict d'un controle : etat a regarder"))
         }
     }
 
@@ -135,7 +138,7 @@ nonisolated struct CapteurPosture: Capteur {
                        exécutable: "/usr/bin/xprotect", arguments: ["version"], lien: nil) { sortie in
             // Le décodage vit dans VersionXProtect, partagé avec le capteur 7 (règle 7).
             guard let v = VersionXProtect(sortie: sortie) else {
-                return .aveugle(.erreur(String(localized: "Sortie non reconnue, ou version 0, la réponse du bac à sable (M2) : \(sortie)", comment: "Texte de Vigyl")))
+                return .aveugle(.erreur(String(localized: "Sortie non reconnue, ou version 0, la réponse d'une app enfermée : \(sortie)", comment: "Texte de Vigyl")))
             }
             let maintenant = horloge.maintenant()
             return v.jours(depuis: maintenant) <= Self.âgeMaximalXProtectJours
@@ -149,7 +152,9 @@ nonisolated struct CapteurPosture: Capteur {
                        pourquoi: String(localized: "Refuse les connexions entrantes avant qu'elles n'atteignent une application. L'extension réseau de Vigyl les voit passer, elle ne remplace pas ce pare-feu.", comment: "Pourquoi ce controle compte, en une phrase"),
                        exécutable: "/usr/libexec/ApplicationFirewall/socketfilterfw", arguments: ["--getglobalstate"],
                        lien: URL(string: "x-apple.systempreferences:com.apple.Network-Settings.extension?Firewall")) { sortie in
-            if sortie.contains("enabled") { return .bon(String(localized: "Activé", comment: "Verdict d'un controle : etat attendu")) }
+            // State = 2 : « Firewall is blocking all non-essential incoming connections », le réglage le
+            // plus strict, sans le mot « enabled ». Il s'affichait « sortie non reconnue ».
+            if sortie.contains("enabled") || sortie.contains("State = 2") { return .bon(String(localized: "Activé", comment: "Verdict d'un controle : etat attendu")) }
             if sortie.contains("disabled") { return .àRegarder(String(localized: "Désactivé", comment: "Verdict d'un controle : etat a regarder")) }
             return .aveugle(.erreur(String(localized: "Sortie non reconnue : \(sortie)", comment: "Texte de Vigyl")))
         }
@@ -180,8 +185,10 @@ nonisolated struct CapteurPosture: Capteur {
                        exécutable: "/usr/bin/defaults", arguments: ["read", ".GlobalPreferences", "LDMGlobalEnabled"],
                        lien: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?LockdownMode"),
                        codeAcceptés: [0, 1]) { sortie in
-            if sortie.contains("does not exist") || sortie.contains("Could not find key") { return .cléAbsente(String(localized: "Clé absente, jamais activé", comment: "Verdict d'un controle : reglage jamais ecrit")) }
-            return sortie.trimmingCharacters(in: .whitespacesAndNewlines) == "1" ? .bon(String(localized: "Activé", comment: "Verdict d'un controle : etat attendu")) : .àRegarder(String(localized: "Désactivé", comment: "Verdict d'un controle : etat a regarder"))
+            if sortie.contains("does not exist") || sortie.contains("Could not find key") { return .cléAbsente(String(localized: "Jamais activé", comment: "Verdict d'un controle : reglage jamais ecrit")) }
+            return sortie.trimmingCharacters(in: .whitespacesAndNewlines) == "1" ? .bon(String(localized: "Activé", comment: "Verdict d'un controle : etat attendu"))
+                // Essayé puis coupé : le même état que jamais activé, donc le même verdict neutre.
+                : .cléAbsente(String(localized: "Désactivé", comment: "Verdict d'un controle : etat a regarder"))
         }
     }
 
@@ -192,7 +199,7 @@ nonisolated struct CapteurPosture: Capteur {
                        lien: URL(string: "x-apple.systempreferences:com.apple.Software-Update-Settings.extension"),
                        codeAcceptés: [0, 1]) { sortie in
             if sortie.contains("does not exist") || sortie.contains("Could not find key") || sortie.contains("not found") {
-                return .cléAbsente(String(localized: "Clé absente : le réglage n'a jamais été écrit, valeur système par défaut", comment: "Verdict d'un controle : reglage jamais ecrit"))
+                return .cléAbsente(String(localized: "Réglage par défaut de macOS", comment: "Verdict d'un controle : reglage jamais ecrit"))
             }
             return sortie.trimmingCharacters(in: .whitespacesAndNewlines) == "1" ? .bon(String(localized: "Activée", comment: "Verdict d'un controle : etat attendu")) : .àRegarder(String(localized: "Désactivée", comment: "Verdict d'un controle : etat a regarder"))
         }

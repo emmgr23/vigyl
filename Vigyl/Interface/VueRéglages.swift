@@ -93,7 +93,7 @@ struct VueRéglages: View {
                     Image(systemName: "eye.fill").foregroundStyle(.red).frame(width: 22)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Essayer l'alerte")
-                        Text("L'œil de la barre de menus clignote en rouge jusqu'à ce que tu cliques « C'est OK » dans le panneau de la barre, la notification s'affiche et l'alarme sonne si le réglage Crypto est avec son. Rien n'est écrit au journal de bord.")
+                        Text("L'œil de la barre de menus clignote en rouge jusqu'à ce que tu cliques « C'est OK » dans le panneau de la barre, la notification s'affiche et l'alarme sonne si le réglage Crypto est avec son. Rien ne s'ajoute à la page Alertes.")
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -112,7 +112,7 @@ struct VueRéglages: View {
             } header: {
                 Text("Notifications")
             } footer: {
-                Text("Éteindre une notification ne fait perdre aucun fait. La ligne part au journal, la rubrique affiche l'élément, le compteur compte : c'est l'interruption à l'écran qui s'arrête, rien d'autre. Vigyl dit d'ailleurs dans son journal combien elle en a tues.")
+                Text("Éteindre une notification ne fait perdre aucun fait. La ligne part au journal, la rubrique affiche l'élément, le compteur compte : c'est l'interruption à l'écran qui s'arrête, rien d'autre. Vigyl dit d'ailleurs dans son journal combien il en a fait taire.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             // LES LICENCES DES TIERS. Bilan de vente du 31 octobre 2026 : « aucun écran de licences
@@ -121,6 +121,7 @@ struct VueRéglages: View {
             // YARA-X et des 259 crates Rust compilées avec lui.
             Section {
                 FicheDeVigyl()
+                RéglageDesMisesÀJour()
                 HStack(alignment: .top, spacing: 16) {
                     Image(systemName: "doc.text").foregroundStyle(.secondary).frame(width: 22)
                     VStack(alignment: .leading, spacing: 3) {

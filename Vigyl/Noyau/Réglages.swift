@@ -22,7 +22,7 @@ nonisolated enum ModeLectureDétaillée: String, Codable, Sendable, CaseIterable
         switch self {
         case .désactivé: String(localized: "Le capteur Démarrage lit les services de ta session par launchctl. Aucune boîte, jamais. Il ne voit pas la disposition « autorisé / désactivé » des éléments d'ouverture ni les éléments pas encore chargés.", comment: "Texte affiché")
         case .auLancement: String(localized: "Une autorisation d'administrateur à chaque ouverture de Vigyl, demandée par macOS pour l'outil sfltool. La lecture détaillée reste affichée jusqu'au prochain lancement.", comment: "Texte affiché")
-        case .àLaDemande: String(localized: "Un bouton dans la rubrique Démarrage. Une autorisation d'administrateur par clic.", comment: "Texte affiché")
+        case .àLaDemande: String(localized: "Un bouton dans Sécurité, Démarrage. Une autorisation d'administrateur par clic.", comment: "Texte affiché")
         }
     }
 }
@@ -44,6 +44,8 @@ nonisolated enum GenreNotification: String, Codable, Sendable, CaseIterable, Ide
     case intrusion
     case baseAntivirus = "base-antivirus"
     case crypto
+    case placeDuDisque = "place-du-disque"
+    case retour
 
     var id: String { rawValue }
 
@@ -59,6 +61,8 @@ nonisolated enum GenreNotification: String, Codable, Sendable, CaseIterable, Ide
         case .intrusion: String(localized: "Accès à distance ou compte nouveau", comment: "Texte affiché")
         case .baseAntivirus: String(localized: "Une base antivirus reconnaît un téléchargement", comment: "Texte affiché")
         case .crypto: String(localized: "Un portefeuille n'a plus la signature attendue", comment: "Texte affiché")
+        case .placeDuDisque: String(localized: "Beaucoup de place perdue en un jour", comment: "Texte affiché")
+        case .retour: String(localized: "Une réponse à ce que tu as écrit", comment: "Genre de notification")
         }
     }
 
@@ -67,13 +71,15 @@ nonisolated enum GenreNotification: String, Codable, Sendable, CaseIterable, Ide
         case .pressePapiers: String(localized: "Tu as copié un texte qui ressemble à une commande de terminal. Vigyl y cherche des motifs, en mémoire, et n'écrit jamais ce que tu copies.", comment: "Texte affiché")
         case .arrivée: String(localized: "Un fichier est arrivé sur ton Mac par le réseau : téléchargement, image disque, paquet d'installation.", comment: "Texte affiché")
         case .surfaceDExécution: String(localized: "Un fichier que ton Mac exécute tout seul a changé, sans que tu l'aies touché.", comment: "Texte affiché")
-        case .persistance: String(localized: "Quelque chose s'est inscrit pour se relancer sans toi, ou a changé. C'est la rubrique Démarrage.", comment: "Texte affiché")
+        case .persistance: String(localized: "Quelque chose s'est inscrit pour se relancer sans toi, ou a changé. C'est dans Sécurité, Démarrage.", comment: "Texte affiché")
         case .premièreParole: String(localized: "Une application qui n'avait jamais parlé sur ce Mac vient de parler. C'est le capteur Réseau.", comment: "Texte affiché")
         case .règleDApple: String(localized: "Une des règles d'Apple installées sur ta machine a reconnu un fichier.", comment: "Texte affiché")
         case .identitéPartagée: String(localized: "Deux paquets portent le même identifiant, et macOS accroche tes autorisations à cet identifiant.", comment: "Texte affiché")
         case .intrusion: String(localized: "Quelqu'un a ouvert une session depuis une autre machine, s'est connecté à une porte à distance, ou un compte ou un administrateur est apparu.", comment: "Texte affiché")
-        case .baseAntivirus: String(localized: "Un des services branchés dans Bases antivirus reconnaît un fichier que tu viens de télécharger. Avec le son, une alarme sonne en plus.", comment: "Texte affiché")
-        case .crypto: String(localized: "Une application de portefeuille a changé d'équipe signataire, ou n'est plus signée par un éditeur : c'est la trace d'une copie remplacée. C'est la rubrique Crypto.", comment: "Texte affiché")
+        case .baseAntivirus: String(localized: "Un des antivirus branchés dans Analyse virus reconnaît un fichier que tu viens de télécharger. Avec le son, une alarme sonne en plus.", comment: "Texte affiché")
+        case .crypto: String(localized: "Une application de portefeuille a changé d'équipe signataire, ou n'est plus signée par un éditeur : c'est la trace d'une copie remplacée. C'est la rubrique Garde crypto.", comment: "Texte affiché")
+        case .placeDuDisque: String(localized: "Ton disque a perdu plus de place en 24 heures que la limite choisie dans Ménage, sous « Historique du disque ». Une fois par jour au plus.", comment: "Texte affiché")
+        case .retour: String(localized: "Le développeur de Vigyl a répondu à ton signalement, ou ton idée a avancé.", comment: "Explication d'un genre de notification")
         }
     }
 
@@ -90,6 +96,7 @@ nonisolated enum GenreNotification: String, Codable, Sendable, CaseIterable, Ide
         case .intrusion: .intrusion
         case .baseAntivirus: .arrivées
         case .crypto: .applications
+        case .placeDuDisque, .retour: .arrivées
         }
     }
 }
@@ -227,7 +234,7 @@ nonisolated struct Réglages: Codable, Sendable, Equatable {
     var modeAssistant: ModeAssistant = .manuel
 
     func niveau(de genre: GenreNotification) -> NiveauNotification {
-        notifications[genre.rawValue] ?? .avecSon
+        notifications[genre.rawValue] ?? (genre == .placeDuDisque ? .silencieuse : .avecSon)
     }
 
     // MARK: Une clé absente est un défaut, pas une erreur

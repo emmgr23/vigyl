@@ -29,7 +29,7 @@ nonisolated enum TexteDAlerte {
         téléchargéPar.map { String(localized: "Un programme vient d'arriver par le réseau, téléchargé par \($0). Il peut s'exécuter sur ton Mac.", comment: "Point d'attention de l'accueil, arrivée") }
             ?? String(localized: "Un programme vient d'arriver par le réseau. Il peut s'exécuter sur ton Mac.", comment: "Point d'attention de l'accueil, arrivée")
     }
-    static var arrivéeConseil: String { String(localized: "Si c'est toi qui l'as téléchargé, clique « J'ai vu ». Sinon, ne l'ouvre pas et regarde d'où il vient dans Fichiers entrés.", comment: "Conseil d'un point d'attention de l'accueil, arrivée") }
+    static var arrivéeConseil: String { String(localized: "Si c'est toi qui l'as téléchargé, clique « C'était moi ». Sinon, ne l'ouvre pas et regarde d'où il vient dans Analyse virus.", comment: "Conseil d'un point d'attention de l'accueil, arrivée") }
 
     // MARK: Démarrage
 
@@ -38,7 +38,7 @@ nonisolated enum TexteDAlerte {
 
     // MARK: Exécution automatique, identités, réseau
 
-    static var surfaceConseil: String { String(localized: "Un fichier que ton Mac exécute de lui même (réglages du Terminal, configuration d'un outil) a changé. Si ce n'est pas toi ou une installation que tu viens de faire, clique pour voir la différence ligne par ligne.", comment: "Conseil d'un point d'attention de l'accueil, exécution automatique") }
+    static var surfaceConseil: String { String(localized: "Un fichier que ton Mac exécute de lui-même (réglages du Terminal, configuration d'un outil) a changé. Si ce n'est pas toi ou une installation que tu viens de faire, clique pour voir la différence ligne par ligne.", comment: "Conseil d'un point d'attention de l'accueil, exécution automatique") }
     static var identitéConseil: String { String(localized: "Deux applications se présentent à macOS sous le même nom sans venir du même éditeur. Une copie piégée d'une application connue ressemble à ça. Clique pour voir les deux et garder la bonne.", comment: "Conseil d'un point d'attention de l'accueil, identité partagée") }
     // MARK: Accès à distance (capteur 9)
 
@@ -56,7 +56,7 @@ nonisolated enum TexteDAlerte {
     }
     static var intrusionÉtiquette: String { String(localized: "accès", comment: "Étiquette d'une alerte d'accès à distance") }
     static var intrusionPourquoi: String { String(localized: "Ce n'était pas là au passage précédent de Vigyl. Une personne qui entre ou un compte qui apparaît, c'est ce que fait quelqu'un qui veut garder la main sur un Mac.", comment: "Phrase d'une alerte d'accès à distance") }
-    static var intrusionConseil: String { String(localized: "Si c'est toi, depuis un autre appareil, ou un compte que tu viens de créer, clique « J'ai vu ». Sinon : Réglages Système, Général, Partage, coupe ce qui est allumé ; puis Utilisateurs et groupes pour regarder le compte ; et change le mot de passe de ta session.", comment: "Conseil d'une alerte d'accès à distance") }
+    static var intrusionConseil: String { String(localized: "Si c'est toi, depuis un autre appareil, ou un compte que tu viens de créer, clique « Vu ». Sinon : Réglages Système, Général, Partage, coupe ce qui est allumé ; puis Utilisateurs et groupes pour regarder le compte ; et change le mot de passe de ta session.", comment: "Conseil d'une alerte d'accès à distance") }
 
     static var premièreParoleConseil: String { String(localized: "Si tu viens d'installer ou d'ouvrir cette application, c'est normal. Sinon, regarde dans Réseau à qui elle parle, et coupe la si tu ne la connais pas.", comment: "Conseil du journal de bord, première parole") }
 
@@ -64,12 +64,12 @@ nonisolated enum TexteDAlerte {
 
     static func protectionConseil(_ id: String) -> String {
         switch id {
-        case "sip": String(localized: "La protection d'intégrité du système est coupée : un programme qui obtient ton mot de passe peut modifier macOS lui même. Si tu ne l'as pas coupée exprès, réactive la depuis le mode de récupération (commande csrutil enable).", comment: "Conseil d'une protection de macOS")
+        case "sip": String(localized: "La protection d'intégrité du système est coupée : un programme qui obtient ton mot de passe peut modifier macOS lui-même. Si tu ne l'as pas coupée exprès, réactive la depuis le mode de récupération (commande csrutil enable).", comment: "Conseil d'une protection de macOS")
         case "filevault": String(localized: "Ton disque n'est pas chiffré : quelqu'un qui prend ton Mac lit tes fichiers sans mot de passe. Active FileVault dans Réglages Système, Confidentialité et sécurité.", comment: "Conseil d'une protection de macOS")
         case "gatekeeper": String(localized: "Gatekeeper est coupé : macOS laisse s'ouvrir des applications que personne n'a vérifiées. Remets le dans Réglages Système, Confidentialité et sécurité.", comment: "Conseil d'une protection de macOS")
         case "xprotect": String(localized: "Les règles d'Apple contre les logiciels malveillants ne sont pas à jour. Lance les mises à jour dans Réglages Système, Général, Mise à jour de logiciels.", comment: "Conseil d'une protection de macOS")
         case "parefeu": String(localized: "Le pare-feu de macOS est éteint : rien ne refuse les connexions qui arrivent de l'extérieur vers tes applications. Allume le dans Réglages Système, Réseau, Coupe-feu.", comment: "Conseil d'une protection de macOS")
-        case "ssh": String(localized: "Ton Mac accepte les connexions à distance par le port 22 : quelqu'un qui connaît ton mot de passe peut s'y connecter depuis un autre ordinateur. Si tu ne t'y connectes pas toi même à distance, coupe « Session à distance » dans Réglages Système, Général, Partage.", comment: "Conseil d'une protection de macOS")
+        case "ssh": String(localized: "Ton Mac accepte les connexions à distance par le port 22 : quelqu'un qui connaît ton mot de passe peut s'y connecter depuis un autre ordinateur. Si tu ne t'y connectes pas toi-même à distance, coupe « Session à distance » dans Réglages Système, Général, Partage.", comment: "Conseil d'une protection de macOS")
         case "admin": String(localized: "Le compte que tu utilises tous les jours est administrateur : un programme à qui tu donnes ton mot de passe obtient tout le Mac. C'est courant ; le plus sûr est un compte standard au quotidien et un compte administrateur à part.", comment: "Conseil d'une protection de macOS")
         case "isolement": String(localized: "Le mode Isolement sert aux personnes visées personnellement par des attaquants. Si ce n'est pas ton cas, tu peux le laisser éteint.", comment: "Conseil d'une protection de macOS")
         case "maj": String(localized: "macOS ne cherche pas ses mises à jour tout seul, et la plupart des failles se corrigent par là. Active la recherche automatique dans Réglages Système, Général, Mise à jour de logiciels.", comment: "Conseil d'une protection de macOS")
@@ -81,4 +81,5 @@ nonisolated enum TexteDAlerte {
 nonisolated extension Notification.Name {
     /// Un clic sur une notification de Vigyl : la fenêtre s'ouvre sur l'accueil.
     static let vigylOuvreLAccueil = Notification.Name("com.emm.Vigyl.ouvreLAccueil")
+    static let vigylOuvreLesRetours = Notification.Name("com.emm.Vigyl.ouvreLesRetours")
 }

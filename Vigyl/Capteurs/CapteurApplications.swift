@@ -96,7 +96,7 @@ actor CapteurApplications {
     /// 1. Les chemins, par Spotlight.
     func chercheLesChemins() async throws -> [String] {
         let r = try await Commande.lance("/usr/bin/mdfind",
-                                         [String(localized: "kMDItemContentType == 'com.apple.application-bundle'", comment: "Texte de Vigyl")],
+                                         ["kMDItemContentType == 'com.apple.application-bundle'"],
                                          délaiMaximal: 20)
         guard r.code == 0 else {
             throw ErreurApplications.rechercheÉchouée(code: r.code, sortie: String(r.sortieNettoyée.prefix(300)))

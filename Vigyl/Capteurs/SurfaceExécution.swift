@@ -171,7 +171,7 @@ actor SurfaceExécution {
         if FileManager.default.fileExists(atPath: fichierInventaire.path) {
             do {
                 let liste = try d.decode([FichierExécutable].self, from: Data(contentsOf: fichierInventaire))
-                inventaire = Dictionary(uniqueKeysWithValues: liste.map { ($0.chemin, $0) })
+                inventaire = Dictionary(liste.map { ($0.chemin, $0) }, uniquingKeysWith: { a, _ in a })
             } catch { throw ErreurJournal.lecture(chemin: fichierInventaire.lastPathComponent, détail: String(describing: error)) }
         }
         if FileManager.default.fileExists(atPath: fichierDépôts.path) {
@@ -207,6 +207,16 @@ actor SurfaceExécution {
 
     /// Parcourt le dépôt à profondeur bornée et rend le rapport. Les fichiers entrent dans l'inventaire sans relevé,
     /// le rapport est le relevé (niveau 2) : tu viens de cloner, c'est ton geste, la nouveauté c'est ce que le dépôt contient.
+    /// Vrai tant que git écrit encore : un paquet en cours de réception (`tmp_pack_…`) ou la pose des
+    /// fichiers (`index.lock`). Un gros dépôt met plus de 2 s à arriver, et le rapport sortait vide,
+    /// avant ses fichiers.
+    nonisolated static func cloneEnCours(_ dépôt: String) -> Bool {
+        let git = dépôt + "/.git"
+        if FileManager.default.fileExists(atPath: git + "/index.lock") { return true }
+        let paquets = (try? FileManager.default.contentsOfDirectory(atPath: git + "/objects/pack")) ?? []
+        return paquets.contains { $0.hasPrefix("tmp_") }
+    }
+
     func rapporte(dépôt: String) throws -> RapportClone {
         let maintenant = horloge.maintenant()
         var fichiers: [FichierExécutable] = []
@@ -219,9 +229,10 @@ actor SurfaceExécution {
                 if url.pathComponents.count - profondeurRacine >= Self.profondeurParcours || nom == "node_modules" || nom == ".build" || nom == "DerivedData" {
                     énumérateur.skipDescendants(); continue
                 }
-                if nom == ".git" { énumérateur.skipDescendants() }   // seul .git/config compte, lu à part ci dessous
+                if nom == ".git" { énumérateur.skipDescendants() }   // seul .git/config compte, lu à part ci-dessous
                 guard let famille = famille(de: url.path) else { continue }
-                let données = try Data(contentsOf: url)
+                // Un fichier illisible est sauté : il annulait le rapport du dépôt entier.
+                guard let données = try? Data(contentsOf: url) else { continue }
                 let f = FichierExécutable(chemin: url.path, famille: famille, description: Self.décrit(données, nom: nom),
                                           empreinte: Journal.empreinte(données), premièreVue: maintenant, dernièreModification: maintenant,
                                           empreinteLancement: Self.empreinteLancement(données, nom: nom))

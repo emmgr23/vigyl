@@ -36,11 +36,15 @@ struct CarteÀTraiter: View {
                     .font(.system(size: points.isEmpty || graves > 0 ? 15 : 8, weight: .semibold))
                     .foregroundStyle(graves > 0 ? Color.red : (points.isEmpty ? Color.secondary : Color.orange))
                     .frame(width: 18)
-                Text(titre(graves: graves)).font(.headline)
+                Text(titre(graves: graves)).font(.headline).fixedSize()
+                // Sur la même ligne : quand rien n'attend, la carte n'a pas à en faire trois.
+                if points.isEmpty {
+                    Text("Ça ne prouve pas que ton Mac est sain : c'est ce que Vigyl a mesuré.").font(.system(size: 12.5)).foregroundStyle(Thème.texteTertiaire).lineLimit(1)
+                }
                 Spacer(minLength: 8)
                 Button(action: toutLeJournal) {
                     HStack(spacing: 3) {
-                        Text("Journal de bord")
+                        Text("Alertes")
                         Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                     }
                     .font(.callout)
@@ -49,12 +53,7 @@ struct CarteÀTraiter: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
 
-            if points.isEmpty {
-                Divider()
-                Text("Rien de nouveau n'attend ton avis. Ça ne prouve pas que ton Mac est sain : c'est ce que Vigyl a mesuré.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-            } else {
+            if !points.isEmpty {
                 let visibles = tout ? points : Array(points.prefix(Self.lignesVisibles))
                 ForEach(visibles) { p in
                     Divider().padding(.leading, 44)
@@ -80,9 +79,9 @@ struct CarteÀTraiter: View {
         // Toute la hauteur offerte : à côté du « Jour du doute », les deux rectangles ont la même
         // hauteur, comme ceux de « Ton Mac en ce moment ».
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.primary.opacity(0.03), in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14)
-            .strokeBorder(graves > 0 ? Color.red.opacity(0.45) : Color.primary.opacity(0.07), lineWidth: 1))
+        .background(Thème.carte, in: .rect(cornerRadius: Thème.rayon, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Thème.rayon, style: .continuous)
+            .strokeBorder(graves > 0 ? Thème.rouge.opacity(0.45) : Thème.liseré, lineWidth: 1))
     }
 
     private func titre(graves: Int) -> String {
@@ -121,12 +120,10 @@ struct CarteÀTraiter: View {
                     Button(p.grave ? String(localized: "Vu", comment: "Carte À traiter") : String(localized: "C'était moi", comment: "Carte À traiter")) {
                         withAnimation(.snappy(duration: 0.2)) { reconnaît(p) }
                     }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
+                    .buttonStyle(.neutrePetit)
                 }
                 Button(String(localized: "Voir", comment: "Carte À traiter")) { voir(p) }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
+                    .buttonStyle(.neutrePetit)
             }
             if dépliée {
                 VStack(alignment: .leading, spacing: 6) {
@@ -141,7 +138,7 @@ struct CarteÀTraiter: View {
                     HStack(spacing: 14) {
                         if let r = p.relevé {
                             Button { ouvreJournal(r) } label: {
-                                Label("Voir dans le journal de bord", systemImage: "clock.arrow.circlepath").font(.caption)
+                                Label("Voir dans Alertes", systemImage: "bell").font(.caption)
                             }
                             .buttonStyle(.borderless)
                         }
@@ -186,7 +183,8 @@ struct CarteÀTraiter: View {
                         .padding(.horizontal, 9).padding(.vertical, 4)
                         .background(Color.orange.opacity(0.12), in: .capsule)
                     }
-                    .menuStyle(.borderlessButton)
+                    // Un bouton nu : le style d'avant effaçait la pastille orange et ne laissait qu'une flèche (24 décembre 2026).
+                    .menuStyle(.button).buttonStyle(.plain)
                     .menuIndicator(.hidden)
                     .fixedSize()
                 }

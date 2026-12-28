@@ -23,6 +23,12 @@ nonisolated struct VérificationFaite: Codable, Sendable, Identifiable, Equatabl
     let teamID: String?
     let venuDuRéseau: Bool
     let àLaDemande: Bool
+    /// Les règles d'Apple qui ont réagi : vide, aucune ; nil, le fichier n'est pas passé dessous (une archive,
+    /// ou une vérification d'avant le 23 décembre 2026).
+    var règles: [String]? = nil
+
+    /// Un service en ligne ou une règle d'Apple : pour la personne, c'est la même réponse, ne l'ouvre pas.
+    var dangereux: Bool { reconnu || !(règles ?? []).isEmpty }
 
     /// Un service au moins le reconnaît, ou le trouve suspect.
     var reconnu: Bool {
@@ -57,7 +63,9 @@ actor VérificationEnLigne {
     /// de Vigie, jamais de Date() ici.
     func vérifie(chemin: String, empreinte: String, services: [(ServiceAntivirus, String)],
                  maintenant: Date) async -> (réponses: [RéponseService], sautés: [String], déjàVue: Bool) {
-        if let d = déjàDemandées[empreinte], maintenant.timeIntervalSince(d.date) < Self.mémoire {
+        // La mémoire ne vaut que si elle couvre tous les services branchés : un service ajouté depuis n'a rien dit encore.
+        if let d = déjàDemandées[empreinte], maintenant.timeIntervalSince(d.date) < Self.mémoire,
+           Set(services.map(\.0)).isSubset(of: d.réponses.map(\.service)) {
             return (d.réponses, [], true)
         }
         var réponses: [RéponseService] = []
@@ -71,17 +79,19 @@ actor VérificationEnLigne {
                 réponses.append(await InterrogationAntivirus.scanneAvecClamAV(chemin))
                 continue
             }
-            if s == .virusTotal, let d = dernièreDemandeVirusTotal {
-                let attente = Duration.seconds(Self.espacementVirusTotal) - d.duration(to: .now)
-                if attente > .zero { try? await Task.sleep(for: attente) }
+            // La place se RÉSERVE avant d'attendre : deux fichiers arrivés ensemble attendaient la même échéance et
+            // partaient au même instant, au delà des 4 demandes par minute.
+            if s == .virusTotal {
+                let place = max(ContinuousClock.now, (dernièreDemandeVirusTotal ?? .now - .seconds(Self.espacementVirusTotal)) + .seconds(Self.espacementVirusTotal))
+                dernièreDemandeVirusTotal = place
+                try? await Task.sleep(until: place, clock: .continuous)
             }
-            if s == .virusTotal { dernièreDemandeVirusTotal = .now }
             let r = await InterrogationAntivirus.interroge(s, empreinte: empreinte, clé: clé)
             if r.verdict == .quotaAtteint { enPauseJusquÀ[s] = maintenant.addingTimeInterval(Self.pénalité(s)) }
             réponses.append(r)
         }
-        // Une réponse en erreur ne se garde pas : la prochaine arrivée de la même empreinte réessaie.
-        if !réponses.contains(where: { if case .erreur = $0.verdict { true } else { $0.verdict == .quotaAtteint } }) {
+        // Une réponse en erreur, une clé refusée ou un service sauté ne se garde pas : la prochaine arrivée réessaie.
+        if sautés.isEmpty, !réponses.contains(where: { if case .erreur = $0.verdict { true } else { $0.verdict == .quotaAtteint || $0.verdict == .cléRefusée } }) {
             déjàDemandées[empreinte] = (maintenant, réponses)
         }
         return (réponses, sautés, false)
@@ -143,10 +153,14 @@ extension VérificationFaite {
         let reconnus = réponses.filter { if case .reconnu = $0.verdict { true } else if case .suspect = $0.verdict { true } else { false } }
         for r in reconnus {
             if case .reconnu(let m?, let sur?, _) = r.verdict {
-                p.append(String(localized: "\(r.service.nom) : \(m) antivirus sur les \(sur) qui ont lu ce fichier le reconnaissent.", comment: "Résumé d'une vérification"))
+                p.append(m == 1 ? String(localized: "\(r.service.nom) : un seul antivirus sur les \(sur) qui ont lu ce fichier le reconnaît.", comment: "Résumé d'une vérification")
+                    : String(localized: "\(r.service.nom) : \(m) antivirus sur les \(sur) qui ont lu ce fichier le reconnaissent.", comment: "Résumé d'une vérification"))
             } else {
                 p.append(String(localized: "\(r.service.nom) le reconnaît.", comment: "Résumé d'une vérification"))
             }
+        }
+        if let règles, !règles.isEmpty {
+            p.append(String(localized: "Une règle écrite par Apple contre les logiciels malveillants le reconnaît : \(règles.joined(separator: ", ")).", comment: "Résumé d'une vérification"))
         }
         let familles = FamilleDeMenace.lues(dans: nomsDeMenace)
         if let première = familles.first {
@@ -169,7 +183,7 @@ extension VérificationFaite {
                 ? String(localized: "ClamAV l'a lu sur ton Mac sans le reconnaître : ses signatures ne couvrent pas ce que les autres ont trouvé.", comment: "Résumé d'une vérification")
                 : String(localized: "ClamAV l'a lu sur ton Mac sans le reconnaître.", comment: "Résumé d'une vérification"))
         }
-        p.append(reconnu
+        p.append(dangereux
             ? String(localized: "Ne l'ouvre pas et ne l'installe pas. Le mettre à la corbeille est sans risque.", comment: "Résumé d'une vérification")
             : String(localized: "Aucun service ne le reconnaît. Ce n'est pas une preuve qu'il est sûr : un fichier tout neuf n'est connu de personne.", comment: "Résumé d'une vérification"))
         return p

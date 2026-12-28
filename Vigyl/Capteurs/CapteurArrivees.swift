@@ -99,7 +99,9 @@ actor CapteurArrivées {
         let d = JSONDecoder(); d.dateDecodingStrategy = .millisecondsSince1970
         do {
             let liste = try d.decode([Arrivée].self, from: Data(contentsOf: fichierConnues))
-            connues = Dictionary(uniqueKeysWithValues: liste.map { ($0.chemin, $0) })
+            // Un fichier parti depuis plus de 30 jours n'apprend plus rien : l'inventaire du 27 décembre 2026 pesait 5 Mo.
+            let limite = horloge.maintenant().addingTimeInterval(-Double(Self.inventaireJours) * 86_400)
+            connues = Dictionary(liste.filter { $0.vueLe > limite || FileManager.default.fileExists(atPath: $0.chemin) }.map { ($0.chemin, $0) }, uniquingKeysWith: { a, _ in a })
         } catch { throw ErreurJournal.lecture(chemin: fichierConnues.lastPathComponent, détail: String(describing: error)) }
     }
 
@@ -338,7 +340,22 @@ actor CapteurArrivées {
 
     /// Persiste, et garde la raison quand ça rate. Ne jette pas : ces deux appels sont sur des
     /// chemins où l'échec ne doit pas faire perdre la mesure en cours, mais il doit se VOIR.
+    ///
+    /// REGROUPÉE, AU PLUS UNE FOIS TOUTES LES 2 MINUTES. Rapport de macOS du 24 décembre 2026 : 2,1 Go écrits en 11 minutes et 89 % d'un
+    /// cœur, l'inventaire entier réécrit à chaque script d'une compilation. Un plantage perd 2 minutes : au lancement suivant,
+    /// `rattrape` reprend ces fichiers comme arrivés pendant l'absence. En quittant, tout est écrit (`écrisMaintenant`).
+    static let délaiDÉcriture: Duration = .seconds(120)
+    private var écritureEnAttente = false
+
     private func persisteEnDisantLesÉchecs() {
+        guard !écritureEnAttente else { return }
+        écritureEnAttente = true
+        Task { try? await Task.sleep(for: Self.délaiDÉcriture); écrisMaintenant() }
+    }
+
+    func écrisMaintenant() {
+        guard écritureEnAttente else { return }
+        écritureEnAttente = false
         do { try persiste() }
         catch { échecsDÉcriture.append(String(localized: "inventaire des arrivées : \(error.localizedDescription)", comment: "Texte de Vigyl")) }
     }
@@ -349,7 +366,7 @@ actor CapteurArrivées {
     }
 
     private func persiste() throws {
-        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; e.dateEncodingStrategy = .millisecondsSince1970
+        let e = JSONEncoder(); e.dateEncodingStrategy = .millisecondsSince1970
         try Coffre.remplacer(try e.encode(connues.values.sorted { $0.dateFichier > $1.dateFichier }), à: fichierConnues)
     }
 }

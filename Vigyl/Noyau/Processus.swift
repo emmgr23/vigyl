@@ -205,6 +205,9 @@ nonisolated enum Processus {
     static func groupe(de processus: ProcessusVu) -> String {
         let chemin = processus.chemin
         guard chemin.hasPrefix("/") else { return String(localized: "Chemin non lisible", comment: "Groupe d'un processus dont le chemin est illisible") }
+        if let r = chemin.range(of: "/Profiles/Runtimes/"), let fin = chemin.range(of: ".simruntime", range: r.upperBound..<chemin.endIndex) {
+            return String(localized: "Simulateur \(String(chemin[r.upperBound..<fin.lowerBound]))", comment: "Groupe de processus ; le système d'un simulateur, « iOS 27.2 »")
+        }
         if let p = paquet(de: chemin) { return p }
         return (chemin as NSString).deletingLastPathComponent
             .replacingOccurrences(of: NSHomeDirectory(), with: "~")

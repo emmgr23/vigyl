@@ -43,7 +43,7 @@ struct VueApplications: View {
                     Text("Aucun identifiant n'est porté par plusieurs paquets. \(vigie.applicationsVues) applications lues.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else if autres.isEmpty {
-                    Text("Rien d'autre : les identités partagées de cette machine sont toutes ci dessus.")
+                    Text("Rien d'autre : les identités partagées de cette machine sont toutes ci-dessus.")
                         .font(.callout).foregroundStyle(.tertiary)
                 } else {
                     ForEach(autres) { p in
@@ -83,7 +83,7 @@ struct VueApplications: View {
 
     private var sousTitre: String {
         if case .aveugle = vigie.états[.applications] ?? .aveugle(raison: .pasConstruit) {
-            return String(localized: "Capteur aveugle, voir la raison ci dessous", comment: "Texte de Vigyl")
+            return String(localized: "Capteur aveugle, voir la raison ci-dessous", comment: "Texte de Vigyl")
         }
         guard vigie.applicationsVues > 0 else { return String(localized: "Lecture en cours", comment: "Texte de Vigyl") }
         let n = vigie.identitésPartagées.count
@@ -113,7 +113,7 @@ private struct LigneIdentité: View {
                 Spacer(minLength: 8)
                 if àRegarder {
                     Button("C'est moi") { Task { await vigie.reconnaîtIdentité(partagée) } }
-                        .buttonStyle(.glass).controlSize(.small)
+                        .buttonStyle(.neutrePetit)
                 }
             }
             ForEach(partagée.copies) { copie in

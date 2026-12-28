@@ -16,28 +16,27 @@ struct TonMacEnCeMoment: View {
     let colonnes: Int
     let ouvrePerformance: () -> Void
     let ouvreMémoire: () -> Void
+    let ouvreDisque: () -> Void
+    let ouvreRéseau: () -> Void
 
     static let cadenceMémoire: Duration = .seconds(10)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ÉtiquetteDeSection(titre: String(localized: "Ton Mac en ce moment", comment: "Section de l'accueil"),
-                               précision: String(localized: "relu toutes les 10 secondes · clique une carte pour le détail", comment: "Section de l'accueil"))
+                               précision: String(localized: "clique une carte pour le détail", comment: "Section de l'accueil"))
             if colonnes >= 2 {
                 Grid(horizontalSpacing: 14, verticalSpacing: 14) {
-                    GridRow {
-                        CarteMémoireCourte(mémoire: mémoire, ouvre: ouvreMémoire)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        CarteFluidité(ouvre: ouvrePerformance)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    }
+                    GridRow { mém; flu }
+                    GridRow { dis; rés }
                 }
-            } else {
-                CarteMémoireCourte(mémoire: mémoire, ouvre: ouvreMémoire)
-                CarteFluidité(ouvre: ouvrePerformance)
-            }
+            } else { mém; flu; dis; rés }
         }
     }
+    private var mém: some View { CarteMémoireCourte(mémoire: mémoire, ouvre: ouvreMémoire).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+    private var flu: some View { CarteFluidité(ouvre: ouvrePerformance).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+    private var dis: some View { CarteDisque(ouvre: ouvreDisque).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+    private var rés: some View { CarteRéseau(ouvre: ouvreRéseau).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
 }
 
 /// Un état en trois couleurs, comme le Moniteur d'activité : vert, orange, rouge.
@@ -56,6 +55,8 @@ private enum Niveau3 {
 private struct CadreDeCarte<Contenu: View>: View {
     let titre: String
     let symbole: String
+    /// Depuis quand ces chiffres comptent, quand ce n'est pas « maintenant ».
+    var depuis: String? = nil
     let ouvre: () -> Void
     @ViewBuilder let contenu: Contenu
 
@@ -65,6 +66,7 @@ private struct CadreDeCarte<Contenu: View>: View {
                 HStack(spacing: 8) {
                     Image(systemName: symbole).foregroundStyle(.secondary)
                     Text(titre).font(.callout.weight(.semibold))
+                    if let depuis { Text(depuis).font(.callout).foregroundStyle(.tertiary) }
                     Spacer()
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                 }
@@ -206,7 +208,7 @@ private struct CarteFluidité: View {
 
     static func phrase(_ r: RelevéPerformance, médiane: Double?) -> String {
         if r.thermique >= Diagnostic.chaleurSérieuse {
-            return String(localized: "Le Mac chauffe : macOS ralentit lui même le processeur pour refroidir.", comment: "Verdict du diagnostic")
+            return String(localized: "Le Mac chauffe : macOS ralentit lui-même le processeur pour refroidir.", comment: "Verdict du diagnostic")
         }
         if let ws = r.windowServerCPU, niveauAffichage(ws, médiane: médiane) != .bon {
             return String(localized: "L'affichage travaille plus que d'habitude : les fenêtres peuvent saccader.", comment: "Carte Fluidité de l'accueil")
@@ -235,16 +237,16 @@ private struct CarteMémoireCourte: View {
                 HStack(alignment: .top, spacing: 14) {
                     Jauge(titre: String(localized: "Utilisée", comment: "Carte Mémoire de l'accueil"),
                           valeur: "\(part) %",
-                          contexte: String(localized: "\(Octets.lisible(Int(clamping: utilisée))) sur \(Octets.lisible(Int(clamping: c.total)))", comment: "Carte Mémoire de l'accueil"),
+                          contexte: String(localized: "\(Octets.mémoire(Int(clamping: utilisée))) sur \(Octets.mémoire(Int(clamping: c.total)))", comment: "Carte Mémoire de l'accueil"),
                           niveau: nil)
                     Jauge(titre: String(localized: "Pression", comment: "Carte Mémoire de l'accueil"),
                           valeur: mémoire.pressionPourCent.map { "\($0) %" } ?? "?",
                           contexte: niveau == .bon ? String(localized: "il y en a assez", comment: "Carte Mémoire de l'accueil") : String(localized: "elle commence à manquer", comment: "Carte Mémoire de l'accueil"),
                           niveau: niveau)
                     Jauge(titre: String(localized: "Disponible", comment: "Carte Mémoire de l'accueil"),
-                          valeur: Octets.lisible(Int(clamping: c.libre + c.cache)),
+                          valeur: Octets.mémoire(Int(clamping: c.libre + c.cache)),
                           contexte: (mémoire.swap ?? 0) >= Diagnostic.swapNotable
-                            ? String(localized: "\(Octets.lisible(Int(clamping: mémoire.swap ?? 0))) partis sur le disque", comment: "Carte Mémoire de l'accueil")
+                            ? String(localized: "\(Octets.mémoire(Int(clamping: mémoire.swap ?? 0))) partis sur le disque", comment: "Carte Mémoire de l'accueil")
                             : String(localized: "tout de suite", comment: "Carte Mémoire de l'accueil"),
                           niveau: nil)
                 }
@@ -295,10 +297,205 @@ private struct CarteMémoireCourte: View {
                     Capsule().fill(g.famille.couleur.opacity(0.85))
                         .frame(width: max(4, 90 * Double(g.octets) / plusGros), height: 5)
                         .frame(width: 90, alignment: .leading)
-                    Text(Octets.lisible(Int(clamping: g.octets)))
+                    Text(Octets.mémoire(Int(clamping: g.octets)))
                         .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                         .frame(width: 72, alignment: .trailing)
                 }
+            }
+        }
+    }
+}
+
+// MARK: Le disque
+
+/// CE QUI RESTE, CE QUI A BOUGÉ, ET CE QUI L'A FAIT BOUGER. Lu dans l'historique du disque, qui tourne déjà : l'accueil ne
+/// parcourt aucun dossier.
+private struct CarteDisque: View {
+    let ouvre: () -> Void
+    @State private var ajouts: [(id: UUID, quoi: String, octets: Int64)] = []
+    private var journal: JournalDuDisque { .partagé }
+
+    var body: some View {
+        let d = Ménage.partagé.disques.first(where: \.interne)
+        CadreDeCarte(titre: String(localized: "Disque", comment: "Carte de l'accueil"), symbole: "internaldrive", ouvre: ouvre) {
+            if let d {
+                HStack(alignment: .top, spacing: 14) {
+                    Jauge(titre: String(localized: "Libre", comment: "Carte Disque de l'accueil"), valeur: Octets.lisible(Int(clamping: d.libre)),
+                          contexte: String(localized: "sur \(Octets.lisible(Int(clamping: d.total)))", comment: "Carte Disque de l'accueil ; la taille du disque"),
+                          niveau: Self.niveau(libre: d.libre, total: d.total))
+                    Jauge(titre: String(localized: "Occupé", comment: "Carte Disque de l'accueil"),
+                          valeur: "\(Int((Double(d.total - d.libre) / Double(max(d.total, 1)) * 100).rounded())) %",
+                          contexte: Octets.lisible(Int(clamping: d.total - d.libre)), niveau: nil)
+                    écart(journal.perdu(depuis: 86_400, libre: d.libre))
+                }
+                GeometryReader { g in
+                    Rectangle().fill(Thème.relief).overlay(alignment: .leading) {
+                        Rectangle().fill(Color.blue).frame(width: g.size.width * Double(max(0, d.total - d.libre)) / Double(max(1, d.total)))
+                    }
+                }
+                .frame(height: 8).clipShape(.capsule)
+                if ajouts.isEmpty {
+                    // Le premier jour, « rien » ne serait pas une mesure (D5).
+                    Text(journal.perdu(depuis: 86_400, libre: d.libre) == nil
+                         ? String(localized: "Vigyl vient de commencer à noter ton disque : ce qui s'y ajoute sera ici demain.", comment: "Carte Disque de l'accueil, premier jour")
+                         : String(localized: "Rien de plus de 50 Mo ajouté depuis hier.", comment: "Carte Disque de l'accueil")).font(.callout).foregroundStyle(.secondary)
+                } else {
+                    let plusGros = Double(max(ajouts.first?.octets ?? 1, 1))
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Ajouté depuis hier, et encore là").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        ForEach(ajouts, id: \.id) { a in
+                            HStack(spacing: 10) {
+                                Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).frame(width: 18, height: 18)
+                                Text(a.quoi).font(.callout).lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: 8)
+                                Capsule().fill(Thème.ambre.opacity(0.85)).frame(width: max(4, 90 * Double(a.octets) / plusGros), height: 5).frame(width: 90, alignment: .leading)
+                                Text(Octets.lisible(Int(clamping: a.octets))).font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 72, alignment: .trailing)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text("Lecture en cours…").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .task {
+            #if DEBUG
+            if MacFictif.actif { return }
+            #endif
+            // 60 s : la cadence de l'historique du disque, une question au système de fichiers.
+            while !Task.isCancelled {
+                Ménage.partagé.relisLesDisques()
+                do { try await Task.sleep(for: JournalDuDisque.regard) } catch { return }
+            }
+        }
+        .task(id: journal.écritures) { await relis() }
+    }
+
+    /// 10 % puis 5 % : les seuils de l'alerte du widget Disque.
+    static func niveau(libre: Int64, total: Int64) -> Niveau3 {
+        let part = Double(libre) / Double(max(total, 1)) * 100
+        return part < 5 ? .mauvais : part < 10 ? .tendu : .bon
+    }
+
+    private func écart(_ perdu: Int64?) -> some View {
+        Jauge(titre: String(localized: "Depuis hier", comment: "Carte Disque de l'accueil"),
+              valeur: perdu.map { Octets.lisible(Int(clamping: abs($0))) } ?? "?",
+              contexte: perdu.map { $0 > 0 ? String(localized: "de place en moins", comment: "Carte Disque de l'accueil") : String(localized: "de place en plus", comment: "Carte Disque de l'accueil") }
+                  ?? String(localized: "l'historique est trop court", comment: "Carte Disque de l'accueil"),
+              niveau: nil)
+    }
+
+    /// Hors du fil principal : dire si un fichier est encore là demande au disque, et nommer un simulateur lit sa fiche.
+    private func relis() async {
+        let tous = journal.écritures, hier = Date().addingTimeInterval(-86_400)
+        var fictifs: [UUID: LieuxDuDisque.État]?
+        #if DEBUG
+        fictifs = journal.étatsFictifs
+        #endif
+        let connus = fictifs
+        let l = await Task.detached(priority: .utility) { () -> [(id: UUID, quoi: String, octets: Int64)] in
+            let swap = SuiviDuDisque.swap()
+            var parLieu: [String: (id: UUID, quoi: String, octets: Int64)] = [:]
+            // Un même dossier s'écrit plusieurs fois par jour : une ligne pour tous ses ajouts.
+            for e in tous where e.fin >= hier && e.octets > 0 {
+                let état = connus.map { $0[e.id] ?? .là } ?? LieuxDuDisque.état(e, après: tous.filter { $0.lieu == e.lieu && $0.fin > e.fin }, swap: swap)
+                guard état != .parti else { continue }
+                let quoi = LieuxDuDisque.phrase(e)
+                parLieu[quoi, default: (e.id, quoi, 0)].octets += e.octets
+            }
+            return Array(parLieu.values.sorted { $0.octets > $1.octets }.prefix(5))
+        }.value
+        if !Task.isCancelled { ajouts = l }
+    }
+}
+
+// MARK: Le réseau
+
+/// QUI PARLE LE PLUS, DEPUIS MINUIT. L'accueil disait « envoyé 93,06 Go » et rien d'autre : c'était Transmission pour 65 Go et
+/// un service nommé veldrad pour 20 (mesuré le 24 décembre 2026). Le total seul inquiète ; le nom répond.
+///
+/// UN RELEVÉ TOUTES LES 10 SECONDES, comme les autres cartes : lire l'agrégat pendant le dessin la recalculait à chaque paquet.
+private struct CarteRéseau: View {
+    @Environment(Vigie.self) private var vigie
+    let ouvre: () -> Void
+    private struct Relevé {
+        var reçus = 0, envoyés = 0, programmes = 0, nouvelles = 0, bloquées = 0, coupés = 0
+        var qui: [(id: String, reçus: Int, envoyés: Int)] = []
+        var enCours = false
+    }
+    @State private var relevé = Relevé()
+    private var éteint: Bool { if case .aveugle = vigie.états[.réseau], vigie.agrégatFlux.applications.isEmpty { true } else { false } }
+
+    private func relève() {
+        let a = vigie.agrégatFlux
+        var r = Relevé(reçus: a.octetsEntrants, envoyés: a.octetsSortants, programmes: a.applications.count, nouvelles: vigie.nombreDePremièresParolesAujourdhui,
+                       bloquées: vigie.règlesNarc.applicationsBloquées.count, coupés: vigie.coupésAujourdhui, enCours: vigie.rattrapageEnCours)
+        r.qui = Array(a.groupesTriés(appartenance: vigie.englobantePar).map { (id: $0.identifiantDePaquet, reçus: $0.octetsEntrants, envoyés: $0.octetsSortants) }
+            .filter { $0.reçus + $0.envoyés > 0 }.sorted { $0.reçus + $0.envoyés > $1.reçus + $1.envoyés }.prefix(5))
+        relevé = r
+    }
+
+    var body: some View {
+        let qui = relevé.qui, bloquées = relevé.bloquées
+        let plusGros = Double(max(qui.first.map { $0.reçus + $0.envoyés } ?? 1, 1))
+        CadreDeCarte(titre: String(localized: "Réseau", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre"), symbole: "globe",
+                     depuis: String(localized: "depuis minuit", comment: "Carte Réseau de l'accueil"), ouvre: ouvre) {
+            // PAS DE ZÉRO QUAND PERSONNE NE COMPTE (D5) : sans le filtre, « 0 reçu, 0 envoyé » se lisait comme un Mac muet.
+            if éteint {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Vigyl ne voit pas encore le réseau.").font(.callout.weight(.medium))
+                    Text("Clique pour l'allumer, en deux étapes.").font(.callout).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 8)
+            } else {
+            HStack(alignment: .top, spacing: 14) {
+                Jauge(titre: String(localized: "Reçu", comment: "Carte Réseau de l'accueil"), valeur: Octets.lisible(relevé.reçus),
+                      contexte: String(localized: "par \(relevé.programmes) programmes", comment: "Carte Réseau de l'accueil ; accordé au pluriel par le catalogue"), niveau: nil)
+                Jauge(titre: String(localized: "Envoyé", comment: "Carte Réseau de l'accueil"), valeur: Octets.lisible(relevé.envoyés),
+                      contexte: String(localized: "internet et ta maison", comment: "Carte Réseau de l'accueil"), niveau: nil)
+                Jauge(titre: String(localized: "Nouvelles", comment: "Carte Réseau de l'accueil : apps entendues pour la première fois"), valeur: "\(relevé.nouvelles)",
+                      contexte: vigie.jourDeLaLigneDeBase ? String(localized: "ligne de base posée aujourd'hui", comment: "Texte de Vigyl") : String(localized: "jamais entendues avant", comment: "Texte de Vigyl"), niveau: nil)
+            }
+            if bloquées > 0 {
+                Text(String(localized: "\(bloquées) applications bloquées par toi.", comment: "Widget de la barre de menus ; accordé au pluriel par le catalogue") + " " + String(localized: "Tentatives coupées : \(Nombre.lisible(relevé.coupés))", comment: "Carte Réseau de l'accueil ; des connexions"))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if qui.isEmpty {
+                Text(relevé.enCours ? String(localized: "Lecture en cours…", comment: "Carte de l'accueil") : String(localized: "Aucun échange mesuré depuis minuit.", comment: "Carte Réseau de l'accueil"))
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 10) {
+                        Text("Qui échange le plus")
+                        Spacer(minLength: 8)
+                        Text("Reçu").frame(width: 72, alignment: .trailing)
+                        Text("Envoyé").frame(width: 72, alignment: .trailing)
+                    }
+                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    ForEach(qui, id: \.id) { q in
+                        HStack(spacing: 10) {
+                            Group {
+                                if let i = NomApplication.icône(pour: q.id) { Image(nsImage: i).resizable().interpolation(.high) }
+                                else { Image(systemName: "gearshape.2").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary) }
+                            }
+                            .frame(width: 18, height: 18)
+                            Text(NomApplication.nom(pour: q.id)).font(.callout).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            Capsule().fill(Thème.bleu.opacity(0.85)).frame(width: max(4, 90 * Double(q.reçus + q.envoyés) / plusGros), height: 5).frame(width: 90, alignment: .leading)
+                            Text(Octets.lisible(q.reçus)).font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 72, alignment: .trailing)
+                            Text(Octets.lisible(q.envoyés)).font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 72, alignment: .trailing)
+                        }
+                    }
+                }
+            }
+            }
+        }
+        .onAppear { relève() }
+        .task {
+            while !Task.isCancelled {
+                // 2 s puis 10 : au lancement, le fichier du jour est encore en train de se lire.
+                do { try await Task.sleep(for: relevé.enCours || relevé.qui.isEmpty ? .seconds(2) : TonMacEnCeMoment.cadenceMémoire) } catch { return }
+                relève()
             }
         }
     }

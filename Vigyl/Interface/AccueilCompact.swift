@@ -1,94 +1,10 @@
 //  AccueilCompact.swift
 //  Vigyl
 //
-//  Deux formes remplacent tout ça :
-//  - `BandeDuJour` : les compteurs du jour ET les règles d'Apple, en cinq cellules sur une rangée ;
-//  - `GrilleDesCapteurs` : une carte, neuf lignes compactes sur trois colonnes, sans trou.
+//  `GrilleDesCapteurs` : une carte, neuf lignes compactes sur trois colonnes, sans trou. La bande « Aujourd'hui » est
+//  partie le 24 décembre 2026 : ses compteurs ne disaient pas qui (voir `CarteRéseau`).
 
 import SwiftUI
-
-/// Une cellule de la bande du jour : une étiquette, un nombre, une ligne de contexte, un geste.
-struct CelluleDuJour: Identifiable {
-    let id: String
-    let étiquette: String
-    let valeur: String
-    let contexte: String
-    let symbole: String
-    let teinte: Color
-    var àRegarder = false
-    let ouvre: () -> Void
-}
-
-struct BandeDuJour: View {
-    let titre: String
-    let phrase: String
-    let cellules: [CelluleDuJour]
-    /// Toutes sur une rangée, ou une par ligne quand la fenêtre est étroite : cinq ne se coupe en
-    /// colonnes égales que par une ou par cinq.
-    let enRangée: Bool
-    var enCours = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                ÉtiquetteDeSection(titre: titre, précision: phrase)
-                Spacer(minLength: 8)
-                if enCours {
-                    ProgressView().controlSize(.mini)
-                }
-            }
-            Group {
-                if enRangée {
-                    HStack(spacing: 0) {
-                        ForEach(Array(cellules.enumerated()), id: \.element.id) { i, c in
-                            if i > 0 { Divider().frame(height: 40) }
-                            Cellule(c)
-                        }
-                    }
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(cellules.enumerated()), id: \.element.id) { i, c in
-                            if i > 0 { Divider() }
-                            Cellule(c)
-                        }
-                    }
-                }
-            }
-            .surfaceDeCarte()
-        }
-    }
-
-    private struct Cellule: View {
-        let c: CelluleDuJour
-        @State private var survolée = false
-        init(_ c: CelluleDuJour) { self.c = c }
-
-        var body: some View {
-            Button(action: c.ouvre) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Image(systemName: c.symbole).font(.caption.weight(.semibold)).foregroundStyle(c.àRegarder ? Color.orange : c.teinte)
-                        Text(c.étiquette).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        // 20 points : lisible d'un coup d'oeil, deux fois moins haut que les tuiles d'avant.
-                        Text(c.valeur)
-                            .font(.system(size: 20, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(c.àRegarder ? Color.orange : Color.primary)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                        Text(c.contexte).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
-                    }
-                }
-                .padding(.horizontal, 14).padding(.vertical, 9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(survolée ? Color.primary.opacity(0.04) : Color.clear)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .onHover { survolée = $0 }
-        }
-    }
-}
 
 /// LES NEUF CAPTEURS EN UNE CARTE. Chaque ligne : la pastille, le nom, l'état en couleur, ce qui
 /// demande un regard (ou les deux détails suivants), et le chiffre principal à droite. « Mesuré il
@@ -107,7 +23,7 @@ struct GrilleDesCapteurs: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ÉtiquetteDeSection(titre: String(localized: "Capteurs", comment: "Section de l'accueil"),
+            ÉtiquetteDeSection(titre: String(localized: "Ce que Vigyl surveille", comment: "Section de l'accueil"),
                                précision: String(localized: "un capteur aveugle n'est jamais vert", comment: "Section de l'accueil"))
             Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                 ForEach(Array(stride(from: 0, to: entrées.count, by: colonnes)), id: \.self) { début in
@@ -130,33 +46,21 @@ private struct LigneCapteur: View {
     @State private var survolée = false
 
     var body: some View {
-        let premier = entrée.détails.first
         let àRegarder = entrée.détails.contains(where: \.àRegarder)
         Button(action: entrée.ouvre) {
-            HStack(alignment: .center, spacing: 12) {
-                CarréTeinté(symbole: entrée.capteur.symbole, couleur: entrée.capteur.teinte, côté: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(entrée.capteur.nom).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                        PointDÉtat(texte: motDÉtat, couleur: couleurDÉtat)
-                    }
-                    Text(résumé)
-                        .font(.caption)
-                        .foregroundStyle(àRegarder ? Color.orange : Color.secondary)
-                        .lineLimit(1)
+            // UN NOM ET CE QU'IL VOIT. Le grand nombre de droite (« 505 fichiers suivis ») se lisait avant le nom, neuf fois,
+            // et aucun ne disait s'il fallait faire quelque chose. Le mot de l'état n'apparaît que s'il n'est pas « Actif ».
+            HStack(spacing: 11) {
+                CarréTeinté(symbole: entrée.capteur.symbole, couleur: entrée.capteur.teinte, côté: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entrée.capteur.nom).font(.system(size: 13, weight: .semibold)).foregroundStyle(Thème.texte).lineLimit(1)
+                    Text(résumé).font(.system(size: 12)).foregroundStyle(àRegarder ? Thème.orange : Thème.texteSecondaire).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                if let premier {
-                    VStack(alignment: .trailing, spacing: 0) {
-                        Text(premier.valeur)
-                            .font(.system(size: 17, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(premier.àRegarder ? Color.orange : Color.primary)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                        Text(premier.clé).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
-                    }
-                }
+                if case .actif = entrée.état { Circle().fill(Thème.vert).frame(width: 7, height: 7).accessibilityLabel(motDÉtat) }
+                else { PointDÉtat(texte: motDÉtat, couleur: couleurDÉtat) }
             }
-            .padding(.horizontal, 16).padding(.vertical, 13)
+            .padding(.horizontal, 16).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(survolée ? Color.primary.opacity(0.04) : Color.clear)
             .contentShape(.rect)
@@ -183,13 +87,13 @@ private struct LigneCapteur: View {
         }
     }
 
-    /// Ce qui demande un regard d'abord ; sinon les deux détails qui suivent le chiffre principal.
+    /// Ce qui demande un regard d'abord ; sinon les deux premiers détails.
     /// Un capteur aveugle dit pourquoi, jamais des zéros (D5).
     private var résumé: String {
         if case .aveugle(let raison) = entrée.état { return raison.texte }
-        let suite = entrée.détails.dropFirst()
-        let regard = suite.filter(\.àRegarder)
-        let montrés = regard.isEmpty ? Array(suite) : Array(regard)
+        let regard = entrée.détails.filter(\.àRegarder)
+        // « Changements non traités 0 » : un zéro n'est pas une nouvelle. Le premier fait, lui, reste toujours.
+        let montrés = regard.isEmpty ? Array(entrée.détails.enumerated().filter { $0.offset == 0 || $0.element.valeur != "0" }.map(\.element).prefix(2)) : regard
         if montrés.isEmpty { return entrée.capteur.sousTitre }
         return montrés.map { "\($0.clé) \($0.valeur)" }.joined(separator: " · ")
     }

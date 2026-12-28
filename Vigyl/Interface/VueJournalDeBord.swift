@@ -7,114 +7,113 @@ import AppKit
 struct VueJournalDeBord: View {
     @Environment(Vigie.self) private var vigie
     @Environment(Assistant.self) private var assistant
-    /// Faux : seulement ce qui mérite d'être retenu (orange et rouge). La plupart des faits sont des
-    /// vérifications notées pour mémoire, et les montrer d'abord noierait ce qui compte.
-    @State private var tout = false
-    @State private var filtre: CapteurID? = nil
-    @State private var technique = false
-    @State private var ouvert: Relevé.ID?
+    /// `.intégrité` ouvre la vue technique, chaîne dépliée (voir PagesRéunies.swift).
+    @Binding var rubrique: Rubrique
 
-    private var faits: [Relevé] {
-        vigie.journalDeBord.filter { r in
-            (tout || r.niveau >= .indicateur) && (filtre == nil || r.capteur == filtre)
-        }
+    enum Vue: Hashable { case àConfirmer, alertes, tout, technique }
+    @State private var vue: Vue = .alertes
+    @State private var filtre: CapteurID? = nil
+    @State private var ouvert: Relevé.ID?
+    @State private var chaîneOuverte = false
+    @State private var demande = false
+    @State private var jours: [Jour] = []
+    /// Ce qui attend, compté comme il s'affiche : une ligne « ×3 » compte pour une.
+    @State private var attente = 0
+    @State private var ordinaires: [Groupe] = []
+    @State private var graves: [Groupe] = []
+
+    /// Les mêmes faits d'une journée, réunis : trois « .mcp.json a changé » à 16:32 sont une ligne, « ×3 ».
+    struct Groupe: Identifiable {
+        let faits: [Relevé]
+        var premier: Relevé { faits[0] }
+        var id: Relevé.ID { faits[0].id }
+    }
+    struct Jour: Identifiable {
+        let jour: Date
+        let groupes: [Groupe]
+        var id: Date { jour }
+    }
+    /// Ce dont dépend la liste. Elle se calcule quand l'un change, pas à chaque dessin : jusqu'à 5 000 faits.
+    private struct Clé: Equatable {
+        let vue: Vue, filtre: CapteurID?, premier: Relevé.ID?, compte: Int, traitées: [String: Date]
+    }
+    private var clé: Clé {
+        Clé(vue: vue, filtre: filtre, premier: vigie.journalDeBord.first?.id, compte: vigie.journalDeBord.count, traitées: vigie.alertesTraitées)
     }
 
-    /// Les faits rangés par jour, dans l'ordre du journal (le plus récent d'abord).
-    private func parJour(_ faits: [Relevé]) -> [(jour: Date, faits: [Relevé])] {
-        var r: [(jour: Date, faits: [Relevé])] = []
+    private func recalcule() {
+        let enAttente = réunis(vigie.journalDeBord.filter { $0.niveau >= .indicateur && (filtre == nil || $0.capteur == filtre) && !vigie.estTraitée($0) })
+        attente = enAttente.reduce(0) { $0 + $1.groupes.count }
+        // Les rouges à part : « Tout confirmer » les compte, et ne les prend que si on le lui dit.
+        ordinaires = enAttente.flatMap(\.groupes).filter { !RécitDUnFait.grave($0.premier) }
+        graves = enAttente.flatMap(\.groupes).filter { RécitDUnFait.grave($0.premier) }
+        if vue == .àConfirmer { jours = enAttente; return }
+        jours = réunis(vigie.journalDeBord.filter { r in
+            guard filtre == nil || r.capteur == filtre else { return false }
+            switch vue {
+            case .àConfirmer, .alertes: return r.niveau >= .indicateur
+            case .tout, .technique: return true
+            }
+        })
+    }
+
+    private func réunis(_ l: [Relevé]) -> [Jour] {
         let calendrier = Calendar.current
-        for f in faits {
-            let jour = calendrier.startOfDay(for: f.date)
-            if r.last?.jour == jour { r[r.count - 1].faits.append(f) } else { r.append((jour, [f])) }
+        var résultat: [Jour] = [], jour: Date?, ordre: [String] = [], parClé: [String: [Relevé]] = [:]
+        func ferme() {
+            if let jour { résultat.append(Jour(jour: jour, groupes: ordre.compactMap { parClé[$0].map(Groupe.init) })) }
+            ordre = []; parClé = [:]
         }
-        return r
+        for r in l {
+            let j = calendrier.startOfDay(for: r.date)
+            if j != jour { ferme(); jour = j }
+            let c = RécitDUnFait.cléDeGroupe(r) + (r.niveau >= .indicateur && vigie.estTraitée(r) ? "|traité" : "")
+            if parClé[c] == nil { ordre.append(c) }
+            parClé[c, default: []].append(r)
+        }
+        ferme()
+        return résultat
     }
 
     var body: some View {
-        Group {
-            if technique {
-                VueHistorique(technique: $technique)
-            } else {
-                frise
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                OngletsDePage(pages: [(.àConfirmer, attente == 0 ? String(localized: "À confirmer", comment: "Section d'une page")
+                                                                     : String(localized: "À confirmer, \(attente)", comment: "Onglet de la page Alertes ; un nombre")),
+                                      (.alertes, String(localized: "Toutes les alertes", comment: "Onglet de la page Alertes")),
+                                      (.tout, String(localized: "Tout ce qui est noté", comment: "Onglet de la page Alertes")),
+                                      (.technique, String(localized: "Vue technique", comment: "Onglet de la page Alertes"))], choix: $vue)
+                if vue != .technique { actions }
             }
+            if vue == .technique { technique } else { frise }
         }
-        .task { if !vigie.journalDeBordChargé { await vigie.chargeLeJournalDeBord() } }
+        .task {
+            if !vigie.journalDeBordChargé { await vigie.chargeLeJournalDeBord() }
+            vigie.ancreLesReconnaissances()
+            if rubrique != .intégrité, vigie.relevéÀMontrer == nil, ouvert == nil { recalcule(); vue = attente == 0 ? .alertes : .àConfirmer }
+        }
+        .onChange(of: rubrique, initial: true) { _, r in
+            if r == .intégrité { vue = .technique; chaîneOuverte = true }
+        }
+        .onChange(of: vue) { _, v in if v != .technique, rubrique == .intégrité { rubrique = .historique } }
+        .onChange(of: clé, initial: true) { recalcule() }
     }
 
-    private var frise: some View {
-        let affichés = faits
-        let jours = parJour(affichés)
-        return ScrollViewReader { lecteur in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    entête
-                        .padding(.bottom, 18)
-                    if !vigie.journalDeBordChargé {
-                        ProgressView().controlSize(.small).padding(.vertical, 40).frame(maxWidth: .infinity)
-                    } else if affichés.isEmpty {
-                        ContentUnavailableView {
-                            Label(tout ? String(localized: "Aucun fait", comment: "Journal de bord vide") : String(localized: "Rien d'anormal ni rien à confirmer", comment: "Journal de bord vide, filtre À retenir"),
-                                  systemImage: "checkmark.circle")
-                        } description: {
-                            Text(tout ? String(localized: "Le journal ne contient aucun fait pour ce filtre.", comment: "Journal de bord vide")
-                                 : String(localized: "Sur les 30 derniers jours, Vigyl n'a rien noté en orange ni en rouge. « Tout » montre aussi ce qui a été vérifié pour mémoire.", comment: "Journal de bord vide, filtre À retenir"))
+    private var actions: some View {
+        HStack(spacing: 10) {
+            if vue == .àConfirmer, attente > 1 {
+                Button("Tout confirmer") { demande = true }
+                    .confirmationDialog(String(localized: "Confirmer d'un coup ?", comment: "Page Alertes, question avant de tout confirmer"), isPresented: $demande) {
+                        if !ordinaires.isEmpty {
+                            Button(String(localized: "Les \(ordinaires.count) orange", comment: "Page Alertes, bouton ; confirmer les alertes orange")) { withAnimation(.snappy(duration: 0.25)) { vigie.confirme(ordinaires.flatMap(\.faits)) } }
                         }
-                        .padding(.vertical, 30)
-                    }
-                    ForEach(jours, id: \.jour) { j in
-                        Section {
-                            VStack(spacing: 6) {
-                                ForEach(j.faits) { r in
-                                    LigneDuJournal(relevé: r, ouvert: ouvert == r.id,
-                                                   bascule: {
-                                                       withAnimation(.snappy(duration: 0.2)) { ouvert = ouvert == r.id ? nil : r.id }
-                                                   },
-                                                   explique: { assistant.explique(.relevé(id: r.id), vigie: vigie) })
-                                    .id(r.id)
-                                }
-                            }
-                            .padding(.bottom, 20)
-                        } header: {
-                            EnTêteDeJour(jour: j.jour, faits: j.faits)
+                        if !graves.isEmpty {
+                            Button(String(localized: "Tout, avec les \(graves.count) rouges", comment: "Page Alertes, bouton ; confirmer aussi les alertes rouges"), role: .destructive) { withAnimation(.snappy(duration: 0.25)) { vigie.confirme((ordinaires + graves).flatMap(\.faits)) } }
                         }
+                    } message: {
+                        Text("Tu dis que tu les connais. Elles restent dans « Toutes les alertes », et un nouveau changement te sera signalé.")
                     }
-                }
-                .padding(.horizontal, 24)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
             }
-            .scrollEdgeEffectStyle(.hard, for: .top)
-            // DEPUIS UNE CARTE DE L'ACCUEIL : le fait est ouvert et amené au centre. Les filtres
-            // s'écartent s'ils le cachaient, sinon le clic ne mènerait à rien de visible.
-            .onChange(of: vigie.relevéÀMontrer, initial: true) { _, id in
-                guard let id, vigie.journalDeBordChargé else { return }
-                if let r = vigie.journalDeBord.first(where: { $0.id == id }) {
-                    if r.niveau < .indicateur { tout = true }
-                    if filtre != nil && filtre != r.capteur { filtre = nil }
-                }
-                ouvert = id
-                vigie.relevéÀMontrer = nil
-                Task {
-                    // Une trame, le temps que la liste filtrée existe avant qu'on y défile.
-                    do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
-                    withAnimation { lecteur.scrollTo(id, anchor: .center) }
-                }
-            }
-            .onChange(of: vigie.journalDeBordChargé) { _, chargé in
-                // Une demande arrivée avant la fin de la lecture est rejouée quand elle finit.
-                if chargé, let id = vigie.relevéÀMontrer { vigie.relevéÀMontrer = nil; vigie.relevéÀMontrer = id }
-            }
-        }
-        .safeAreaBar(edge: .top, spacing: 0) { ActionsDeRubrique {
-            Picker(String(localized: "Afficher", comment: "Filtre du journal de bord"), selection: $tout) {
-                Text("À retenir").tag(false)
-                Text("Tout").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help(String(localized: "« À retenir » : l'orange et le rouge. « Tout » : aussi ce qui a été vérifié pour mémoire.", comment: "Aide du filtre du journal de bord"))
             Picker(String(localized: "Capteur", comment: "Filtre du journal de bord"), selection: $filtre) {
                 Text("Tous les capteurs").tag(CapteurID?.none)
                 ForEach(CapteurID.allCases) { Text($0.nom).tag(CapteurID?.some($0)) }
@@ -122,29 +121,139 @@ struct VueJournalDeBord: View {
             .labelsHidden()
             .fixedSize()
             BoutonCopier(texte: {
-                affichés.map { r in
-                    "\(r.date.formatted(date: .numeric, time: .standard))\t\(RécitDUnFait.gravité(r.niveau))\t\(RécitDUnFait.titre(r))\t\(RécitDUnFait.sujet(r) ?? "")\t\(r.trace)"
+                jours.flatMap(\.groupes).flatMap(\.faits).map { r in
+                    "\(r.date.formatted(date: .numeric, time: .standard))\t\(RécitDUnFait.gravité(r))\t\(RécitDUnFait.titre(r))\t\(RécitDUnFait.sujet(r) ?? "")\t\(r.trace)"
                 }.joined(separator: "\n")
             })
-            Toggle(isOn: $technique) { Label("Vue technique", systemImage: "tablecells") }
-                .toggleStyle(.button)
-                .help(String(localized: "Le tableau brut des derniers relevés, battements compris.", comment: "Aide du bouton Vue technique"))
-        } }
+        }
+        .padding(.trailing, 24).padding(.top, 14).padding(.bottom, 6)
+    }
+
+    // MARK: Les alertes
+
+    private var frise: some View {
+        ScrollViewReader { lecteur in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    entête.padding(.bottom, 18)
+                    if !vigie.journalDeBordChargé {
+                        ProgressView().controlSize(.small).padding(.vertical, 40).frame(maxWidth: .infinity)
+                    } else if jours.isEmpty {
+                        vide
+                    }
+                    ForEach(jours) { j in
+                        Section {
+                            ForEach(j.groupes) { g in
+                                LigneDuJournal(groupe: g, ouvert: ouvert == g.id,
+                                               traitée: g.premier.niveau >= .indicateur && vigie.estTraitée(g.premier),
+                                               bascule: { withAnimation(.snappy(duration: 0.2)) { ouvert = ouvert == g.id ? nil : g.id } },
+                                               confirme: { withAnimation(.snappy(duration: 0.25)) { vigie.confirme(g.faits) } },
+                                               rouvre: { withAnimation(.snappy(duration: 0.25)) { vigie.rouvre(g.faits) } },
+                                               explique: { assistant.explique(.relevé(id: g.premier.id), vigie: vigie) },
+                                               ouvre: { rubrique = $0 })
+                                .padding(.bottom, g.id == j.groupes.last?.id ? 20 : 6)
+                                .id(g.id)
+                            }
+                        } header: {
+                            EnTêteDeJour(jour: j.jour, faits: j.groupes.map(\.premier))
+                        }
+                    }
+                    if vue == .tout, vigie.journalDeBord.count >= Vigie.faitsDuJournalDeBord {
+                        Text("Les \(Vigie.faitsDuJournalDeBord) derniers faits. Les alertes, elles, remontent à \(Vigie.joursDuJournalDeBord) jours.")
+                            .font(.caption).foregroundStyle(Thème.texteTertiaire).padding(.top, 4)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 12)
+                .padding(.bottom, 24)
+            }
+            // Chaque onglet repart en haut : garder la position menait au milieu d'une autre liste.
+            .id(vue)
+            .scrollEdgeEffectStyle(.hard, for: .top)
+            // DEPUIS UNE CARTE DE L'ACCUEIL : le fait est ouvert et amené au centre. Les filtres
+            // s'écartent s'ils le cachaient, sinon le clic ne mènerait à rien de visible.
+            .onChange(of: vigie.relevéÀMontrer, initial: true) { _, id in
+                guard let id, vigie.journalDeBordChargé else { return }
+                vue = (vigie.journalDeBord.first { $0.id == id }?.niveau ?? .journal) >= .indicateur ? .alertes : .tout
+                filtre = nil
+                recalcule()
+                let groupe = jours.flatMap(\.groupes).first { $0.faits.contains { $0.id == id } }?.id ?? id
+                ouvert = groupe
+                vigie.relevéÀMontrer = nil
+                Task {
+                    // Une trame, le temps que la liste filtrée existe avant qu'on y défile.
+                    do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                    withAnimation { lecteur.scrollTo(groupe, anchor: .center) }
+                }
+            }
+            .onChange(of: vigie.journalDeBordChargé) { _, chargé in
+                // Une demande arrivée avant la fin de la lecture est rejouée quand elle finit.
+                if chargé, let id = vigie.relevéÀMontrer { vigie.relevéÀMontrer = nil; vigie.relevéÀMontrer = id }
+            }
+        }
+    }
+
+    private var vide: some View {
+        ContentUnavailableView {
+            Label(vue == .àConfirmer ? String(localized: "Rien à confirmer", comment: "Page Alertes, liste vide")
+                  : (vue == .alertes ? String(localized: "Aucune alerte", comment: "Page Alertes, liste vide") : String(localized: "Aucun fait", comment: "Journal de bord vide")),
+                  systemImage: "checkmark.circle")
+        } description: {
+            Text(vue == .àConfirmer ? String(localized: "Toutes les alertes des 30 derniers jours ont eu ta réponse. Elles sont dans « Toutes les alertes ».", comment: "Page Alertes, liste vide")
+                 : (vue == .alertes ? String(localized: "Vigyl n'a rien signalé ces 30 derniers jours. « Tout ce qui est noté » montre aussi ce qu'il a vérifié.", comment: "Page Alertes, liste vide")
+                    : String(localized: "Le journal ne contient aucun fait pour ce filtre.", comment: "Journal de bord vide")))
+        }
+        .padding(.vertical, 30)
+    }
+
+    // MARK: La vue technique
+
+    /// Les relevés bruts, et au dessus la preuve qu'aucun n'a été réécrit (la page Chaîne, jusqu'au 23 décembre 2026).
+    private var technique: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                let i = vigie.intégrité
+                CarréTeinté(symbole: "link", couleur: i.map { $0.intacte ? Thème.vert : Thème.rouge } ?? Thème.texteSecondaire, côté: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(i.map { $0.intacte ? String(localized: "Le journal n'a pas été modifié", comment: "Page Alertes, preuve du journal") : String(localized: "Le journal de Vigyl a été modifié", comment: "Alerte de l'accueil, chaîne cassée") }
+                         ?? String(localized: "Journal pas encore vérifié", comment: "Page Alertes, preuve du journal"))
+                        .font(.system(size: 13.5, weight: .medium))
+                    Text("Chaque ligne porte l'empreinte de la précédente : une ligne effacée ou réécrite se voit.")
+                        .font(.system(size: 12)).foregroundStyle(Thème.texteSecondaire)
+                    // Le second témoin, voir `SecondTémoin`. Rien quand macOS n'a rien laissé lire : ce n'est pas une confirmation.
+                    if let t = vigie.secondTémoin {
+                        Text(t.confirme
+                             ? String(localized: "Le journal de macOS est d'accord sur la dernière heure : \(t.relus) battements, aucun ne manque ici.", comment: "Page Alertes, second témoin")
+                             : String(localized: "\(t.absents) battements notés par macOS manquent dans ce journal depuis \(t.premierAbsent?.formatted(date: .omitted, time: .shortened) ?? "?"). Quelqu'un a pu le refaire.", comment: "Page Alertes, second témoin"))
+                            .font(.system(size: 12)).foregroundStyle(t.confirme ? Thème.texteSecondaire : Thème.rouge)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 12)
+                Button("Vérifier la chaîne") { Task { await vigie.vérifieLaChaîne() } }.buttonStyle(.neutrePetit)
+                Button(chaîneOuverte ? String(localized: "Voir les relevés", comment: "Page Alertes, vue technique") : String(localized: "Détails", comment: "Page Alertes, vue technique")) { withAnimation(.snappy(duration: 0.2)) { chaîneOuverte.toggle() } }
+                    .buttonStyle(.neutrePetit)
+            }
+            .padding(12).surfaceDeCarte(rayon: 12)
+            .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 6)
+            if chaîneOuverte { VueIntégrité() } else { VueHistorique() }
+        }
     }
 
     private var entête: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Journal de bord").font(.title2.weight(.semibold))
-                Text("Tout ce que Vigyl a remarqué sur ton Mac ces 30 derniers jours, du plus récent au plus ancien. Clique sur une ligne pour voir ce qui s'est passé exactement, et quoi en penser.")
-                    .font(.callout).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Rubrique.historique.titre).font(.system(size: 30, weight: .semibold))
+                Text("Ce que Vigyl a remarqué sur ton Mac ces 30 derniers jours. Clique sur une ligne pour voir ce qui s'est passé exactement, et quoi en penser.")
+                    .font(.system(size: 15)).foregroundStyle(Thème.texteSecondaire)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // LA LÉGENDE, TOUJOURS VISIBLE : une couleur qu'il faut deviner n'aide personne.
             HStack(spacing: 16) {
-                PastilleDeGravité(niveau: .interruption)
-                PastilleDeGravité(niveau: .indicateur)
-                PastilleDeGravité(niveau: .journal)
+                PastilleDeGravité(couleur: Thème.rouge, texte: String(localized: "Rouge : dangereux, à vérifier maintenant", comment: "Légende de la page Alertes"))
+                PastilleDeGravité(couleur: Thème.orange, texte: String(localized: "Orange : un changement, était-ce toi ?", comment: "Légende de la page Alertes"))
+                PastilleDeGravité(couleur: Thème.texteSecondaire, texte: vue == .tout ? String(localized: "Gris : confirmé par toi, ou noté pour mémoire", comment: "Légende de la page Alertes")
+                                                                                     : String(localized: "Gris : confirmé par toi", comment: "Légende de la page Alertes"))
             }
         }
     }
@@ -152,11 +261,12 @@ struct VueJournalDeBord: View {
 
 /// Une couleur et ce qu'elle veut dire, en une ligne.
 private struct PastilleDeGravité: View {
-    let niveau: Niveau
+    let couleur: Color
+    let texte: String
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(niveau.couleur).frame(width: 8, height: 8)
-            Text(RécitDUnFait.légende(niveau)).font(.caption).foregroundStyle(.secondary)
+            Circle().fill(couleur).frame(width: 8, height: 8)
+            Text(verbatim: texte).font(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -164,6 +274,7 @@ private struct PastilleDeGravité: View {
 /// « Aujourd'hui », « Hier », ou la date, avec le compte par couleur. Fond opaque : la ligne reste
 /// épinglée en haut pendant le défilement, et le texte qui passe dessous ne doit pas la traverser.
 private struct EnTêteDeJour: View {
+    @Environment(Vigie.self) private var vigie
     let jour: Date
     let faits: [Relevé]
 
@@ -171,18 +282,19 @@ private struct EnTêteDeJour: View {
         let c = Calendar.current
         if c.isDateInToday(jour) { return String(localized: "Aujourd'hui", comment: "Journal de bord, titre du jour") }
         if c.isDateInYesterday(jour) { return String(localized: "Hier", comment: "Journal de bord, titre du jour") }
-        return jour.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Langue.locale))
+        return Langue.jour(jour)
     }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(titre).font(.headline)
             Spacer()
-            ForEach([Niveau.interruption, .indicateur, .journal], id: \.self) { n in
-                let k = faits.filter { $0.niveau == n }.count
+            // Seulement ce qui attend une réponse : le jour réglé n'affiche plus rien.
+            ForEach([true, false], id: \.self) { grave in
+                let k = faits.filter { $0.niveau >= .indicateur && RécitDUnFait.grave($0) == grave && !vigie.estTraitée($0) }.count
                 if k > 0 {
                     HStack(spacing: 5) {
-                        Circle().fill(n.couleur).frame(width: 7, height: 7)
+                        Circle().fill(grave ? Thème.rouge : Thème.orange).frame(width: 7, height: 7)
                         Text("\(k)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }
                 }
@@ -190,78 +302,95 @@ private struct EnTêteDeJour: View {
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Thème.fenêtre)
     }
 }
 
 /// Une ligne de la frise, et son détail quand elle est ouverte.
 private struct LigneDuJournal: View {
-    let relevé: Relevé
+    let groupe: VueJournalDeBord.Groupe
     let ouvert: Bool
+    let traitée: Bool
     let bascule: () -> Void
+    let confirme: () -> Void
+    let rouvre: () -> Void
     let explique: () -> Void
+    let ouvre: (Rubrique) -> Void
 
-    private var couleur: Color { relevé.niveau.couleur }
-    private var marquée: Bool { relevé.niveau >= .indicateur }
+    /// 46 points pour « 14:05 », 64 pour « 12:51 PM » : à 46, l'heure sur douze heures passait à la ligne.
+    private static let largeurDeLHeure: CGFloat = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current)?.contains("a") == true ? 64 : 46
+
+    private var relevé: Relevé { groupe.premier }
+    private var grave: Bool { RécitDUnFait.grave(relevé) }
+    /// Une alerte qui attend encore sa réponse.
+    private var attend: Bool { relevé.niveau >= .indicateur && !traitée }
+    private var couleur: Color { attend ? (grave ? Thème.rouge : Thème.orange) : Thème.texteSecondaire }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button(action: bascule) {
-                HStack(alignment: .center, spacing: 12) {
-                    Text(relevé.date, format: .dateTime.hour().minute())
-                        .font(.callout.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 46, alignment: .leading)
-                    // L'ICÔNE DIT DE QUOI IL S'AGIT, SA COULEUR DIT LA GRAVITÉ. 28 points : la
-                    // taille d'une icône de liste de macOS, lisible sans dominer le titre.
-                    Image(systemName: RécitDUnFait.symbole(relevé.capteur))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(marquée ? couleur : Color.secondary)
-                        .frame(width: 28, height: 28)
-                        .background((marquée ? couleur : Color.secondary).opacity(0.14), in: .rect(cornerRadius: 7))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(RécitDUnFait.titre(relevé))
-                            .font(.body.weight(marquée ? .semibold : .regular))
-                            .foregroundStyle(.primary)
-                        if let s = RécitDUnFait.sujet(relevé) {
-                            Text(s).font(.callout).foregroundStyle(.secondary)
-                                .lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 10) {
+                Button(action: bascule) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Text(relevé.date, format: .dateTime.hour().minute())
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1).frame(width: Self.largeurDeLHeure, alignment: .leading)
+                        // L'ICÔNE DIT DE QUOI IL S'AGIT, SA COULEUR DIT LA GRAVITÉ. 28 points : la
+                        // taille d'une icône de liste de macOS, lisible sans dominer le titre.
+                        CarréTeinté(symbole: RécitDUnFait.symbole(relevé.capteur), couleur: couleur, côté: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 8) {
+                                Text(RécitDUnFait.titre(relevé))
+                                    .font(.body.weight(attend ? .semibold : .regular))
+                                    .foregroundStyle(attend ? Thème.texte : Thème.texteSecondaire)
+                                if groupe.faits.count > 1 {
+                                    Text(verbatim: "×\(groupe.faits.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(couleur)
+                                        .padding(.horizontal, 7).padding(.vertical, 1).background(couleur.opacity(0.14), in: .capsule)
+                                }
+                            }
+                            if let s = RécitDUnFait.sujet(groupe.faits) {
+                                Text(s).font(.callout).foregroundStyle(.secondary)
+                                    .lineLimit(1).truncationMode(.middle)
+                            }
                         }
+                        Spacer(minLength: 8)
                     }
-                    Spacer(minLength: 8)
-                    if marquée {
-                        Text(RécitDUnFait.gravité(relevé.niveau))
-                            .font(.caption2.weight(.semibold))
-                            .textCase(.uppercase).kerning(0.6)
-                            .foregroundStyle(couleur)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .overlay(Capsule().strokeBorder(couleur, lineWidth: 1))
-                            .fixedSize()
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(ouvert ? 90 : 0))
+                    .contentShape(.rect)
                 }
-                .padding(.vertical, 9)
-                .padding(.horizontal, 12)
-                .contentShape(.rect)
+                .buttonStyle(.plain)
+                if attend {
+                    if grave {
+                        Text(RécitDUnFait.gravité(relevé))
+                            .font(.caption2.weight(.semibold)).textCase(.uppercase).kerning(0.6).foregroundStyle(couleur)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .overlay(Capsule().strokeBorder(couleur, lineWidth: 1)).fixedSize()
+                    }
+                    Button(RécitDUnFait.réponse(relevé), action: confirme).buttonStyle(.neutrePetit).fixedSize()
+                } else if traitée {
+                    Label("Confirmé", systemImage: "checkmark").font(.caption.weight(.medium)).foregroundStyle(Thème.texteTertiaire).fixedSize()
+                }
+                Button(action: bascule) {
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(ouvert ? 90 : 0)).frame(width: 18, height: 28).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityLabel(ouvert ? Text("Replier") : Text("Déplier"))
             }
-            .buttonStyle(.plain)
+            .padding(.vertical, 9)
+            .padding(.horizontal, 12)
 
             if ouvert {
-                DétailDuFait(relevé: relevé, explique: explique)
-                    // Aligné sous le titre : 12 + 46 + 12 + 28 + 12 points.
-                    .padding(.leading, 110)
+                DétailDuFait(groupe: groupe, traitée: traitée, rouvre: rouvre, explique: explique, ouvre: ouvre)
+                    // Aligné sous le titre : 12 + l'heure + 12 + 28 + 12 points.
+                    .padding(.leading, 64 + Self.largeurDeLHeure)
                     .padding(.trailing, 16)
                     .padding(.bottom, 14)
                     .transition(.opacity)
             }
         }
-        // Données sur fond opaque, pas de verre. Une ligne marquée garde son liseré de couleur.
-        .background(.background.secondary.opacity(ouvert ? 1 : 0.55), in: .rect(cornerRadius: 10))
+        // Données sur fond opaque, pas de verre. Une alerte qui attend garde son liseré de couleur.
+        .background(Thème.carte.opacity(attend || ouvert ? 1 : 0.6), in: .rect(cornerRadius: 10))
         .overlay(alignment: .leading) {
-            if marquée {
+            if attend {
                 UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 10,
                                        bottomTrailingRadius: 0, topTrailingRadius: 0)
                     .fill(couleur)
@@ -275,8 +404,15 @@ private struct LigneDuJournal: View {
 /// que c'est, est ce que c'était moi, que dois je faire, et la preuve.
 private struct DétailDuFait: View {
     @Environment(Vigie.self) private var vigie
-    let relevé: Relevé
+    let groupe: VueJournalDeBord.Groupe
+    let traitée: Bool
+    let rouvre: () -> Void
     let explique: () -> Void
+    let ouvre: (Rubrique) -> Void
+    private var relevé: Relevé { groupe.premier }
+
+    /// 12 : au delà, la liste des répétitions prendrait plus de place que l'explication.
+    private static let répétitions = 12
 
     /// Le chemin que le Finder peut montrer, quel que soit le sujet qui le porte.
     private var cheminDuFichier: String? {
@@ -306,6 +442,15 @@ private struct DétailDuFait: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            if groupe.faits.count > 1 {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Les \(groupe.faits.count) fois").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    ForEach(groupe.faits.prefix(Self.répétitions)) { r in
+                        Text(verbatim: r.date.formatted(date: .omitted, time: .standard) + "  " + (RécitDUnFait.chemin(r) ?? ""))
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    }
+                }
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Ce que Vigyl a écrit, tel quel").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text(relevé.trace)
@@ -319,6 +464,10 @@ private struct DétailDuFait: View {
             HStack(spacing: 10) {
                 Button(action: explique) { Label("Expliquer", systemImage: "sparkles") }
                     .buttonStyle(.glass)
+                if let page = RécitDUnFait.page(relevé) {
+                    Button(String(localized: "Ouvrir \(page.titre)", comment: "Panneau de la barre, aide d'un bouton")) { ouvre(page) }.buttonStyle(.glass)
+                }
+                if traitée { Button("Revenir dessus", action: rouvre).buttonStyle(.glass) }
                 if let chemin = cheminDuFichier, chemin.hasPrefix("/"), FileManager.default.fileExists(atPath: chemin) {
                     Button {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: chemin)])
@@ -344,20 +493,74 @@ private struct DétailDuFait: View {
 /// niveau, son sujet, l'intention mesurée. La trace, elle, reste la preuve affichée telle quelle :
 /// elle a été écrite dans la langue de l'interface du moment et n'est jamais relue ni interprétée.
 enum RécitDUnFait {
-    static func gravité(_ n: Niveau) -> String {
-        switch n {
-        case .interruption: String(localized: "anormal", comment: "Gravité d'un fait du journal de bord")
-        case .indicateur: String(localized: "à confirmer", comment: "Gravité d'un fait du journal de bord")
-        case .journal: String(localized: "noté", comment: "Gravité d'un fait du journal de bord")
+    /// DANGEREUX, OU SEULEMENT CHANGÉ. Le même partage que l'accueil (`PointDAttention.grave`) : reconnu par un
+    /// antivirus ou par Apple, commande d'arnaque copiée, quelqu'un entré, journal réécrit. Le reste est un
+    /// changement : la notification qu'il a envoyée ne le rend pas anormal.
+    static func grave(_ r: Relevé) -> Bool {
+        guard r.niveau >= .indicateur else { return false }
+        if case .vérificationAntivirus = r.sujet { return true }
+        switch r.capteur {
+        case .analyse, .intention, .intrusion, .vigyl: return r.niveau == .interruption
+        case .surfaceExécution, .posture, .persistance, .réseau, .arrivées, .applications: return false
         }
     }
 
-    static func légende(_ n: Niveau) -> String {
-        switch n {
-        case .interruption: String(localized: "Rouge : anormal, à vérifier maintenant", comment: "Légende du journal de bord")
-        case .indicateur: String(localized: "Orange : un changement à confirmer", comment: "Légende du journal de bord")
-        case .journal: String(localized: "Gris : vérifié, noté pour mémoire", comment: "Légende du journal de bord")
+    static func gravité(_ r: Relevé) -> String {
+        guard r.niveau >= .indicateur else { return String(localized: "noté", comment: "Gravité d'un fait du journal de bord") }
+        return grave(r) ? String(localized: "anormal", comment: "Gravité d'un fait du journal de bord") : String(localized: "à confirmer", comment: "Gravité d'un fait du journal de bord")
+    }
+
+    static func réponse(_ r: Relevé) -> String {
+        switch r.capteur {
+        case .surfaceExécution, .persistance, .applications: return String(localized: "C'était moi", comment: "Carte À traiter")
+        case .arrivées where !grave(r): return String(localized: "C'était moi", comment: "Carte À traiter")
+        default: return String(localized: "Vu", comment: "Carte À traiter")
         }
+    }
+
+    /// La page où agir sur la chose, quand ce n'est pas celle ci.
+    static func page(_ r: Relevé) -> Rubrique? {
+        switch r.capteur {
+        case .surfaceExécution: .surface
+        case .posture, .intrusion: .posture
+        case .persistance: .shield
+        case .réseau: .narc
+        case .arrivées, .analyse: .bases
+        case .applications: .applications
+        case .intention, .vigyl: nil
+        }
+    }
+
+    static func chemin(_ r: Relevé) -> String? {
+        switch r.sujet {
+        case .fichier(let c) where r.capteur != .persistance, .vérificationAntivirus(_, let c), .processus(_, let c): (c as NSString).abbreviatingWithTildeInPath
+        default: nil
+        }
+    }
+
+    /// Ce qui fait que deux faits du même jour sont « le même » : le capteur, la gravité, et la chose par son
+    /// NOM. Trois project.pbxproj de trois projets se lisent comme une seule chose, leurs chemins sont dans le
+    /// détail. Une commande copiée ne se réunit jamais : chacune est différente.
+    static func cléDeGroupe(_ r: Relevé) -> String {
+        let quoi: String = switch r.sujet {
+        case .fichier(let c): r.capteur == .persistance ? c : (c as NSString).lastPathComponent
+        case .vérificationAntivirus(let e, _): "antivirus " + e
+        case .processus(_, let c): c
+        case .application(let i): i
+        case .contrôle(let nom): r.capteur == .intention ? r.id.uuidString : nom + r.trace
+        case .vigyl: r.trace
+        }
+        return "\(r.capteur.rawValue)|\(r.niveau.rawValue)|\(quoi)"
+    }
+
+    /// La chose, et où elle est : « project.pbxproj, dans Vigyl.xcodeproj ».
+    static func sujet(_ l: [Relevé]) -> String? {
+        guard let s = sujet(l[0]) else { return nil }
+        guard l[0].capteur != .persistance, case .fichier = l[0].sujet else { return s }
+        let dossiers = Set(l.compactMap { r -> String? in if case .fichier(let c) = r.sujet { (c as NSString).deletingLastPathComponent } else { nil } })
+        guard let d = dossiers.first else { return s }
+        return dossiers.count == 1 ? String(localized: "\(s), dans \((d as NSString).lastPathComponent)", comment: "Page Alertes, un fichier et son dossier")
+                                   : String(localized: "\(s), dans \(dossiers.count) dossiers", comment: "Page Alertes, un fichier de même nom dans plusieurs dossiers")
     }
 
     static func symbole(_ c: CapteurID) -> String {
@@ -432,7 +635,7 @@ enum RécitDUnFait {
 
     static func explication(_ r: Relevé) -> String {
         if case .vérificationAntivirus = r.sujet {
-            return String(localized: "Vigyl a envoyé l'empreinte de ce fichier, jamais le fichier, aux bases antivirus que tu as branchées. Le détail de chaque service est ci dessous.", comment: "Explication d'un fait du journal de bord")
+            return String(localized: "Vigyl a envoyé l'empreinte de ce fichier, jamais le fichier, aux bases antivirus que tu as branchées. Le détail de chaque service est ci-dessous.", comment: "Explication d'un fait du journal de bord")
         }
         return switch r.capteur {
         case .intention: String(localized: "Vigyl regarde ce que tu copies, sans jamais garder le texte, pour repérer les commandes qu'un site ou un message te pousse à coller dans le Terminal. C'est une arnaque courante sur Mac : rien ne se passe tant que tu ne colles pas.", comment: "Explication d'un fait du journal de bord")
@@ -444,7 +647,7 @@ enum RécitDUnFait {
         case .analyse: String(localized: "Les fichiers qui peuvent s'exécuter passent sous les règles qu'Apple écrit contre les logiciels malveillants connus. Si aucune ne réagit, ça ne veut pas dire « sain », seulement « pas reconnu ».", comment: "Explication d'un fait du journal de bord")
         case .applications: String(localized: "macOS accroche tes autorisations (caméra, fichiers, réseau) à l'identité d'une application. Deux applications de même identité partagent ces autorisations.", comment: "Explication d'un fait du journal de bord")
         case .intrusion: String(localized: "Vigyl note qui ouvre une session sur ce Mac, qui se connecte à ses portes à distance (session SSH, partage d'écran, partage de fichiers), et chaque compte ou administrateur qui apparaît. Une connexion venue d'ailleurs n'est pas forcément une attaque : c'est toi depuis un autre appareil, ou quelqu'un d'autre.", comment: "Explication d'un fait du journal de bord")
-        case .vigyl: String(localized: "Ce que Vigyl dit de lui même : son démarrage, la vérification de son journal, le gel de la scène.", comment: "Explication d'un fait du journal de bord")
+        case .vigyl: String(localized: "Ce que Vigyl dit de lui-même : son démarrage, la vérification de son journal, le gel de la scène.", comment: "Explication d'un fait du journal de bord")
         }
     }
 

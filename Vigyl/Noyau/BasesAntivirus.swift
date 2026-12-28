@@ -77,19 +77,19 @@ nonisolated enum ServiceAntivirus: String, CaseIterable, Identifiable, Codable, 
         case .virusTotal: [
             (String(localized: "Crée un compte gratuit sur VirusTotal.", comment: "Étape d'une base antivirus"), URL(string: "https://www.virustotal.com/gui/join-us")),
             (String(localized: "Ouvre ta page de clé : ton avatar en haut à droite, puis API key.", comment: "Étape d'une base antivirus"), URL(string: "https://www.virustotal.com/gui/my-apikey")),
-            (String(localized: "Copie la clé et colle-la ci dessous.", comment: "Étape d'une base antivirus"), nil)]
+            (String(localized: "Copie la clé et colle-la ci-dessous.", comment: "Étape d'une base antivirus"), nil)]
         case .malwareBazaar: [
             (String(localized: "Connecte toi au portail d'abuse.ch (avec un compte GitHub, Google ou autre).", comment: "Étape d'une base antivirus"), URL(string: "https://auth.abuse.ch/")),
             (String(localized: "Dans ton profil, crée une « Auth-Key ». La même sert à MalwareBazaar, URLhaus et ThreatFox.", comment: "Étape d'une base antivirus"), nil),
-            (String(localized: "Copie la clé et colle-la ci dessous.", comment: "Étape d'une base antivirus"), nil)]
+            (String(localized: "Copie la clé et colle-la ci-dessous.", comment: "Étape d'une base antivirus"), nil)]
         case .metaDefender: [
             (String(localized: "Crée un compte gratuit sur MetaDefender Cloud.", comment: "Étape d'une base antivirus"), URL(string: "https://metadefender.opswat.com/")),
             (String(localized: "Ouvre ton compte : la clé d'API y est affichée.", comment: "Étape d'une base antivirus"), nil),
-            (String(localized: "Copie la clé et colle-la ci dessous.", comment: "Étape d'une base antivirus"), nil)]
+            (String(localized: "Copie la clé et colle-la ci-dessous.", comment: "Étape d'une base antivirus"), nil)]
         case .kaspersky: [
             (String(localized: "Crée un compte sur le portail Kaspersky Threat Intelligence.", comment: "Étape d'une base antivirus"), URL(string: "https://opentip.kaspersky.com/")),
             (String(localized: "Dans ton profil, onglet API, demande un jeton.", comment: "Étape d'une base antivirus"), nil),
-            (String(localized: "Copie le jeton et colle-le ci dessous.", comment: "Étape d'une base antivirus"), nil)]
+            (String(localized: "Copie le jeton et colle-le ci-dessous.", comment: "Étape d'une base antivirus"), nil)]
         case .clamAV: [
             (String(localized: "Il faut Homebrew. S'il manque, installe-le depuis son site : c'est lui qui demande ton mot de passe, jamais Vigyl.", comment: "Étape d'une base antivirus"), URL(string: "https://brew.sh/")),
             (String(localized: "Clique sur Installer ClamAV : Vigyl lance Homebrew, prépare la configuration et télécharge la base de signatures.", comment: "Étape d'une base antivirus"), nil),

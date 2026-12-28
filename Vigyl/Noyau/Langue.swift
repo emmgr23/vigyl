@@ -16,6 +16,12 @@ nonisolated enum Langue: String, CaseIterable, Codable, Sendable, Identifiable {
 
     var id: String { rawValue }
 
+    /// « Vendredi 25 décembre » : la majuscule au premier mot seulement. `localizedCapitalized` en mettait une à chaque mot.
+    static func jour(_ d: Date) -> String {
+        let t = d.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(locale))
+        return t.prefix(1).uppercased() + t.dropFirst()
+    }
+
     /// Le code de langue que macOS attend dans `AppleLanguages`. `nil` pour le système : on n'écrit
     /// alors PAS la clé, on l'efface, ce qui rend le choix au système au lieu de figer sa valeur
     /// du jour.

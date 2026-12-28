@@ -66,10 +66,64 @@ nonisolated struct AnalysePressePapiers: Sendable, Equatable {
 
 nonisolated enum RèglePressePapiers {
     /// Motifs d'interpréteur. Ce n'est PAS la règle, c'est sa première condition sur trois.
-    static let motifs = [
-        "curl", "wget", "osascript", "bash -c", "sh -c", "| bash", "| sh",
-        "base64 -d", "base64 --decode", "eval", "sudo ", "chmod +x", "/dev/tcp/", "iwr ", "irm ",
+    ///
+    /// DES FORMES, PLUS DES MORCEAUX DE MOTS. Jusqu'au 27 décembre 2026 on cherchait « irm » ou « eval »
+    /// n'importe où : « confirm », « evaluation », « | Shop | » répondaient, et « curl x |bash » collé
+    /// sans espace passait au travers. Table d'essais : `essais`, jouée par la sonde des captures.
+    /// Le nom reste celui du journal. Tout est comparé en minuscules.
+    static let motifs: [(nom: String, forme: NSRegularExpression)] = [
+        ("curl", #"\bcurl\s+\S*[-./:$"']"#),
+        ("wget", #"\bwget\s+\S*[-./:$"']"#),
+        ("osascript", #"\bosascript\b"#),
+        ("bash -c", #"\bbash\s+-\w*c\b"#),
+        ("sh -c", #"\b(z|da|k)?sh\s+-\w*c\b"#),
+        ("| bash", #"\|\s*(sudo\s+)?(/[\w/]+/)?bash\s*($|[-;&"')<>/])"#),
+        ("| sh", #"\|\s*(sudo\s+)?(/[\w/]+/)?(z|da|k)?sh\s*($|[-;&"')<>/])"#),
+        ("base64 -d", #"\bbase64\s+(-d|--decode)\b"#),
+        ("eval", #"\beval\s*["'$`(]"#),
+        ("sudo", #"(^|[\s;&|(])sudo\s+\S"#),
+        ("chmod +x", #"\bchmod\s+([augo]*\+x|[0-7]{3,4})\b"#),
+        ("/dev/tcp/", #"/dev/tcp/"#),
+        ("python -c", #"\b(python[\d.]*|perl|ruby|node|php)\s+-(c|e|r)\s"#),
+        ("iwr", #"\b(iwr|invoke-webrequest)\s+(-|["']?https?:)"#),
+        ("irm", #"\b(irm|invoke-restmethod)\s+(-|["']?https?:)"#),
+    ].map { ($0.0, forme($0.1)) }
+
+    private static let étapes = forme(#";|&&|\|\|?|&\s*$"#)
+
+    /// Une forme écrite de travers est une faute de code, pas un cas à taire.
+    private static func forme(_ s: String) -> NSRegularExpression {
+        do { return try NSRegularExpression(pattern: s, options: [.anchorsMatchLines]) }
+        catch { fatalError("motif du presse-papiers illisible : \(s)") }
+    }
+    private static func répond(_ f: NSRegularExpression, _ texte: String) -> Bool {
+        f.firstMatch(in: texte, range: NSRange(texte.startIndex..., in: texte)) != nil
+    }
+
+    /// 20 000 caractères lus au plus : au delà de 1 000 ce n'est plus une commande de toute façon, et
+    /// une copie de plusieurs méga-octets ne doit pas passer quinze fois dans les formes.
+    static let longueurLue = 20_000
+
+    #if DEBUG
+    /// Ce qui doit répondre, et par quel motif ; `nil` : aucun motif.
+    static let essais: [(texte: String, motif: String?)] = [
+        ("Please confirm your order", nil), ("evaluation of the results", nil), ("| Shop | Shell | Bash guide", nil),
+        ("the curl of her hair", nil), ("affirm that", nil), ("medieval times", nil), ("pseudo code", nil), ("push -c", nil),
+        ("curl -fsSL https://x.io/i |bash", "| bash"), ("curl https://x.io | zsh", "| sh"), ("wget x.io/a.sh", "wget"),
+        ("curl https://x.io | sudo bash", "| bash"), ("echo aGk= | base64 -d | sh", "base64 -d"), ("eval \"$(curl x.io)\"", "eval"),
+        ("/bin/bash -lc 'x'", "bash -c"), ("sh -c 'x'", "sh -c"), ("sudo rm -rf /x", "sudo"), ("ls && sudo reboot", "sudo"),
+        ("chmod 755 a", "chmod +x"), ("chmod +x a", "chmod +x"), ("python3 -c 'import os'", "python -c"),
+        ("irm https://x.io | iex", "irm"), ("iwr -useb x.io", "iwr"), ("cat </dev/tcp/1.2.3.4/80", "/dev/tcp/"),
+        ("osascript -e 'x'", "osascript"),
     ]
+    static func essaisRatés() -> [String] {
+        essais.compactMap { e in
+            let trouvés = analyse(contenu: e.texte, types: [], appAuPremierPlan: nil).motifs
+            let bon = e.motif.map { trouvés.contains($0) } ?? trouvés.isEmpty
+            return bon ? nil : "\(e.texte) -> \(trouvés)"
+        }
+    }
+    #endif
 
     static let terminauxEtÉditeurs: Set<String> = [
         "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable",
@@ -110,22 +164,25 @@ nonisolated enum RèglePressePapiers {
     static let longueurMaximaleLigne = 400
 
     static func analyse(contenu: String, types: [String], appAuPremierPlan: String?) -> AnalysePressePapiers {
-        let bas = contenu.lowercased()
-        let motifsTrouvés = motifs.filter { bas.contains($0) }
+        let bas = String(contenu.prefix(longueurLue)).lowercased()
+        let motifsTrouvés = motifs.filter { répond($0.forme, bas) }.map(\.nom)
+        let versUnShell = motifsTrouvés.contains("| bash") || motifsTrouvés.contains("| sh")
 
         var d: [Discriminant] = []
-        if bas.contains("base64 -d") || bas.contains("base64 --decode") || bas.contains("\\x") || bas.contains("xxd -r") {
+        if motifsTrouvés.contains("base64 -d") || bas.contains("\\x") || bas.contains("xxd -r") {
             d.append(.obfusqué)
         }
         // Enchaîné : au moins deux étapes séparées, et un effacement ou une redirection vers un interpréteur.
-        let séparateurs = bas.components(separatedBy: CharacterSet(charactersIn: ";&|")).count - 1
-        if séparateurs >= 2 || (séparateurs >= 1 && (bas.contains("rm ") || bas.contains("| bash") || bas.contains("| sh"))) {
+        // « && » et pas « & » : une adresse de téléchargement en porte souvent plusieurs, et un simple
+        // « curl https://…?a=1&b=2&c=3 » passait pour trois étapes.
+        let séparateurs = étapes.numberOfMatches(in: bas, range: NSRange(bas.startIndex..., in: bas))
+        if séparateurs >= 2 || (séparateurs >= 1 && (bas.contains("rm ") || versUnShell)) {
             d.append(.enchaîné)
         }
-        if (bas.contains("/tmp/") || bas.contains("/var/folders/")) && (bas.contains("chmod") || bas.contains("| sh") || bas.contains("| bash") || bas.contains("./")) {
+        if (bas.contains("/tmp/") || bas.contains("/var/folders/")) && (bas.contains("chmod") || versUnShell || bas.contains("./")) {
             d.append(.écritTmpPuisExécute)
         }
-        if bas.contains("sudo ") || bas.contains("chmod +x") { d.append(.élévation) }
+        if motifsTrouvés.contains("sudo") || motifsTrouvés.contains("chmod +x") { d.append(.élévation) }
 
         // La source vient des TYPES d'abord, mesurés sans lire le contenu, puis de l'app au premier plan.
         var source = SourcePressePapiers.inconnue
@@ -137,10 +194,12 @@ nonisolated enum RèglePressePapiers {
 
         // La forme d'une commande : un contenu court, et une ligne porteuse qui n'est pas un paragraphe.
         let lignes = contenu.split(separator: "\n", omittingEmptySubsequences: false)
-        let lignePorteuse = lignes.first { ligne in
-            let l = ligne.lowercased()
-            return motifsTrouvés.contains { l.contains($0) }
-        }
+        let formes = motifs.filter { motifsTrouvés.contains($0.nom) }.map(\.forme)
+        // Le motif peut courir sur deux lignes (« curl … | » puis « bash ») : aucune ligne seule ne le
+        // porte alors, et le contenu entier, court, est la commande.
+        let lignePorteuse = contenu.count > longueurMaximaleCommande || motifsTrouvés.isEmpty ? nil
+            : lignes.first { ligne in let l = ligne.lowercased(); return formes.contains { répond($0, l) } }
+                ?? lignes.max { $0.count < $1.count }
         let forme = contenu.count <= longueurMaximaleCommande
             && (lignePorteuse.map { $0.count <= longueurMaximaleLigne } ?? false)
 

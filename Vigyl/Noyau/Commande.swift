@@ -15,7 +15,8 @@ nonisolated enum Commande {
         var sortieNettoyée: String { sortie.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
-    enum Erreur: Error, Sendable, CustomStringConvertible {
+    enum Erreur: LocalizedError, Sendable, CustomStringConvertible {
+        var errorDescription: String? { description }
         case lancement(exécutable: String, détail: String)
         case délaiDépassé(exécutable: String, secondes: TimeInterval)
 

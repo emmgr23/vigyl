@@ -18,6 +18,8 @@ The code, its names and its comments are in French. Issues and pull requests are
 
 3. Open `Vigyl.xcodeproj` and set your own team in Signing & Capabilities, for the three targets.
 
+The **Developer** tab only shows on the Mac that signed the running copy, so you see it in your own build. It holds the measurements that check each sensor.
+
 ## What will not work with your own signature
 
 Two parts need permissions that Apple gives to a developer account:

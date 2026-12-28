@@ -6,13 +6,22 @@ import SwiftUI
 struct VuePerformance: View {
     @Environment(Vigie.self) private var vigie
     @Environment(Assistant.self) private var assistant
+    /// `.processus` ouvre l'onglet Programmes : la rubrique affichée EST l'onglet (voir PagesRéunies.swift).
+    @Binding var rubrique: Rubrique
     @State private var largeur: CGFloat = 1000
     /// La photo demandée par « Ce qui pèse en ce moment ». Jamais gardée : elle disparaît avec la vue.
     @State private var aperçu: MomentMarqué?
     @State private var aperçuEnCours = false
     @State private var onglet: OngletPerformance = .ensemble
 
-    enum OngletPerformance: Hashable { case ensemble, mémoire }
+    enum OngletPerformance: Hashable { case ensemble, mémoire, programmes }
+
+    private var choix: Binding<OngletPerformance> {
+        Binding(get: { rubrique == .processus ? .programmes : onglet },
+                set: { o in
+                    if o == .programmes { rubrique = .processus } else { onglet = o; rubrique = .performance }
+                })
+    }
 
     private func ouvreLOngletDemandé() {
         guard vigie.ouvrirLOngletMémoire else { return }
@@ -26,18 +35,20 @@ struct VuePerformance: View {
     private var colonnes: Int { largeur >= 900 ? 4 : 2 }
 
     var body: some View {
+        VStack(spacing: 0) {
+            OngletsDePage(pages: [(.ensemble, String(localized: "Vue d'ensemble", comment: "Onglet de Performance")),
+                                  (.mémoire, String(localized: "Mémoire", comment: "Onglet de Performance")),
+                                  (.programmes, Rubrique.processus.titre)], choix: choix)
+            if rubrique == .processus { VueProcessus() } else { page }
+        }
+        // La carte Mémoire de l'accueil mène ICI, à l'onglet Mémoire, pas à la vue d'ensemble.
+        .onAppear { ouvreLOngletDemandé() }
+        .onChange(of: vigie.ouvrirLOngletMémoire) { ouvreLOngletDemandé() }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Picker(String(localized: "Onglet", comment: "Choix de l'onglet de Performance"), selection: $onglet) {
-                    Text("Vue d'ensemble").tag(OngletPerformance.ensemble)
-                    Text("Mémoire").tag(OngletPerformance.mémoire)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                // La carte Mémoire de l'accueil mène ICI, à l'onglet Mémoire, pas à la vue d'ensemble.
-                .onAppear { ouvreLOngletDemandé() }
-                .onChange(of: vigie.ouvrirLOngletMémoire) { ouvreLOngletDemandé() }
                 if onglet == .mémoire {
                     VueMémoire()
                 } else {
@@ -63,7 +74,7 @@ struct VuePerformance: View {
                 pied
                 }
             }
-            .padding(24)
+            .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 24)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeur = $0 }
     }
@@ -341,7 +352,7 @@ private struct CarteMoment: View {
                 colonne(String(localized: "Processeur, moyenne récente", comment: "Colonne d'une photo de la rubrique Performance"),
                         moment.parProcesseur.prefix(5).map { ($0.nom, "\(Int($0.cpu.rounded())) %") })
                 colonne(String(localized: "Mémoire", comment: "Tuile Performance"),
-                        moment.parMémoire.prefix(5).map { ($0.nom, Octets.lisible($0.mémoire)) })
+                        moment.parMémoire.prefix(5).map { ($0.nom, Octets.mémoire($0.mémoire)) })
             }
             if !moment.rapports.isEmpty {
                 Text(String(localized: "macOS a écrit \(moment.rapports.count) rapports dans les 10 minutes avant : \(moment.rapports.prefix(3).joined(separator: ", "))", comment: "Carte d'un moment marqué"))
@@ -451,7 +462,7 @@ private struct TuilesPerformance: View {
                   symbole: "macwindow.on.rectangle", teinte: .indigo,
                   valeur: r?.windowServerCPU.map { "\(Int($0.rounded())) %" } ?? "…",
                   contexte: String(localized: "dessine toutes les fenêtres", comment: "Tuile Performance")
-                    + (r?.windowServerMémoire.map { " · " + Octets.lisible($0) } ?? ""),
+                    + (r?.windowServerMémoire.map { " · " + Octets.mémoire($0) } ?? ""),
                   courbe: histoire.map { .init(date: $0.date, valeur: $0.windowServerCPU) }, plafond: 100,
                   alerte: nil),
             .init(id: "processeur",
@@ -465,8 +476,8 @@ private struct TuilesPerformance: View {
                   titre: String(localized: "Mémoire", comment: "Tuile Performance"),
                   symbole: "memorychip", teinte: .purple,
                   valeur: VuePerformance.motPression(r?.pression),
-                  contexte: [r?.compressé.map { String(localized: "\(Octets.lisible(Int(clamping: $0))) compressés", comment: "Tuile Performance") },
-                             r?.swapUtilisé.map { String(localized: "swap \(Octets.lisible(Int(clamping: $0)))", comment: "Tuile Performance") }]
+                  contexte: [r?.compressé.map { String(localized: "\(Octets.mémoire(Int(clamping: $0))) compressés", comment: "Tuile Performance") },
+                             r?.swapUtilisé.map { String(localized: "swap \(Octets.mémoire(Int(clamping: $0)))", comment: "Tuile Performance") }]
                     .compactMap { $0 }.joined(separator: " · "),
                   courbe: histoire.map { r in .init(date: r.date, valeur: r.compressé.map { Double($0) }) },
                   plafond: SignauxPerformance.mémoireTotale > 0 ? Double(SignauxPerformance.mémoireTotale) : nil,
@@ -489,7 +500,8 @@ private struct CarteDémarrage: View {
     @Environment(Vigie.self) private var vigie
 
     var body: some View {
-        if let p = vigie.périodesDuDémarrage {
+        // Sans aucune des deux périodes d'avant, la carte n'était qu'un tableau de points de suspension (premier lancement).
+        if let p = vigie.périodesDuDémarrage, p.avant != nil || p.aprèsDémarrage != nil {
             let heure = RésuméDePériode.de(vigie.relevésPerformance)
             let allumé = Date().timeIntervalSince(p.démarrage)
             let jeune = allumé < SignauxPerformance.fenêtreAprèsDémarrage
@@ -513,13 +525,13 @@ private struct CarteDémarrage: View {
                     ligne(String(localized: "Mesuré pendant", comment: "Ligne de la carte Depuis le démarrage"), p, heure) { Self.couverture($0.relevés) }
                     ligne(String(localized: "WindowServer, médiane", comment: "Ligne de la carte Depuis le démarrage"), p, heure) { $0.windowServer.map(Self.pourcent) }
                     ligne(String(localized: "WindowServer, 9 relevés sur 10 sous", comment: "Ligne de la carte Depuis le démarrage"), p, heure) { $0.windowServer90.map(Self.pourcent) }
-                    ligne(String(localized: "Mémoire de WindowServer", comment: "Ligne de la carte Depuis le démarrage"), p, heure) { $0.windowServerMémoire.map { Octets.lisible($0) } }
+                    ligne(String(localized: "Mémoire de WindowServer", comment: "Ligne de la carte Depuis le démarrage"), p, heure) { $0.windowServerMémoire.map { Octets.mémoire($0) } }
                     ligne(String(localized: "Processeur, médiane", comment: "Ligne de la carte Depuis le démarrage"), p, heure) { $0.processeur.map(Self.pourcent) }
-                    ligne(String(localized: "Mémoire compressée", comment: "Ligne de la carte Depuis le démarrage"), p, heure) { $0.compressé.map { Octets.lisible(Int(clamping: $0)) } }
-                    ligne(String(localized: "Swap", comment: "Ligne de la carte Depuis le démarrage"), p, heure) { $0.swap.map { Octets.lisible(Int(clamping: $0)) } }
+                    ligne(String(localized: "Mémoire compressée", comment: "Ligne de la carte Depuis le démarrage"), p, heure) { $0.compressé.map { Octets.mémoire(Int(clamping: $0)) } }
+                    ligne(String(localized: "Swap", comment: "Ligne de la carte Depuis le démarrage"), p, heure) { $0.swap.map { Octets.mémoire(Int(clamping: $0)) } }
                 }
                 .font(.callout.monospacedDigit())
-                Text("Des médianes : la moitié des relevés est au dessus, l'autre en dessous. Si la dernière heure ressemble plus aux 24 h avant le démarrage qu'aux 2 h après, le Mac dérive depuis qu'il est allumé.")
+                Text("Des médianes : la moitié des relevés est au-dessus, l'autre en dessous. Si la dernière heure ressemble plus aux 24 h avant le démarrage qu'aux 2 h après, le Mac dérive depuis qu'il est allumé.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

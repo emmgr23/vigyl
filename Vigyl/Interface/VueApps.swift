@@ -156,6 +156,10 @@ struct FicheDeVigyl: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(verbatim: "Vigyl").font(.system(size: 18, weight: .semibold)).foregroundStyle(Thème.texte)
                     Text(verbatim: version).font(.system(size: 12.5).monospacedDigit()).foregroundStyle(Thème.texteTertiaire)
+                    // Le numéro ne change qu'à la publication : la date dit si la mise à jour est bien passée.
+                    if let d = MiseÀJour.partagé.installée {
+                        Text(String(localized: "compilée le \(d.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Langue.locale)))", comment: "Fiche de Vigyl, à côté du numéro de version ; une date")).font(.system(size: 12.5)).foregroundStyle(Thème.texteTertiaire)
+                    }
                 }
                 Text("Vigyl regarde ce qui entre sur ton Mac, ce qui démarre tout seul, ce qui parle à internet, et t'explique ce que c'est.")
                     .font(.system(size: 13)).foregroundStyle(Thème.texteSecondaire)

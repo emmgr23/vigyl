@@ -18,6 +18,9 @@ nonisolated enum MesuresDeBarre {
     /// Les compteurs d'octets de chaque interface active hors boucle locale. 32 bits dans
     /// `if_data` : ils repartent de zéro tous les 4 Go, d'où la différence calculée en arithmétique
     /// modulaire par l'appelant (`&-`), juste tant qu'une interface fait moins de 4 Go en 2 s.
+    /// Les interfaces qui portent le trafic d'une AUTRE : un VPN (utun, ipsec, ppp), un pont, une machine virtuelle. Avec un
+    /// VPN, chaque octet passait par utun puis par en0, et le débit affiché doublait.
+    private static let portéesParUneAutre = ["utun", "ipsec", "ppp", "bridge", "vmenet", "vnic", "gif", "stf", "feth", "tap", "tun"]
     static func compteursRéseau() -> [String: (reçus: UInt32, envoyés: UInt32)] {
         var tête: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&tête) == 0 else { return [:] }
@@ -31,7 +34,8 @@ nonisolated enum MesuresDeBarre {
                   (a.ifa_flags & UInt32(IFF_UP)) != 0, (a.ifa_flags & UInt32(IFF_LOOPBACK)) == 0,
                   let données = a.ifa_data else { continue }
             let d = données.assumingMemoryBound(to: if_data.self).pointee
-            r[String(cString: a.ifa_name)] = (d.ifi_ibytes, d.ifi_obytes)
+            let nom = String(cString: a.ifa_name)
+            if !portéesParUneAutre.contains(where: nom.hasPrefix) { r[nom] = (d.ifi_ibytes, d.ifi_obytes) }
         }
         return r
     }
@@ -208,5 +212,16 @@ nonisolated enum MesuresDeBarre {
         guard service != 0 else { return nil }
         defer { IOObjectRelease(service) }
         return (IORegistryEntryCreateCFProperty(service, "CycleCount" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.intValue
+    }
+
+    // MARK: Les symboles de macOS
+
+    static func symbolesDeMacOS() -> [String] {
+        let domaine = "com.apple.controlcenter" as CFString
+        CFPreferencesAppSynchronize(domaine)
+        return ["WiFi", "Bluetooth", "Sound", "Battery", "Display", "ScreenMirroring", "FocusModes", "NowPlaying", "BentoBox-0"].compactMap { m -> (String, Double)? in
+            guard (CFPreferencesCopyAppValue("NSStatusItem VisibleCC \(m)" as CFString, domaine) as? NSNumber)?.boolValue == true else { return nil }
+            return (m, (CFPreferencesCopyAppValue("NSStatusItem Preferred Position \(m)" as CFString, domaine) as? NSNumber)?.doubleValue ?? 0)
+        }.sorted { $0.1 > $1.1 }.map(\.0)
     }
 }

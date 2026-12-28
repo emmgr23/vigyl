@@ -126,6 +126,8 @@ nonisolated struct ExtensionDePortefeuille: Sendable, Identifiable, Equatable {
 nonisolated enum ExtensionsOfficielles {
     static let chromium: [(clé: String, identifiant: String)] = [
         ("metamask", "nkbihfbeogaeaoehlefnkodbefgpgknn"),
+        ("metamask", "ejbalbakoplchlghecdalmeeeajnimhm"),
+        ("metamask", "ljfoeinjpaedjfecbmggjgodbgkmjkjk"),
         ("phantom", "bfnaelmomeimhlpmgjnjophhpkkoljpa"),
         ("coinbase wallet", "hnfanknocfeofbddgcijnmhnfnkdnaad"),
         ("rabby", "acmacodkjbdgmoleebolmdjonilkdbch"),
@@ -146,10 +148,27 @@ nonisolated enum ExtensionsOfficielles {
     /// Pas ajouté : BNB Chain Wallet {0a395005-…}, que la boutique de Mozilla ne sert plus ce jour là.
     static let firefox: [(clé: String, identifiant: String)] = [
         ("metamask", "webextension@metamask.io"),
+        ("metamask", "webextension-flask@metamask.io"),   // Flask, lu le 27 décembre 2026 sur la même interface
         ("phantom", "{7c42eea1-b3e4-4be4-a56f-82a5852b12dc}"),
         ("ronin", "ronin-wallet@axieinfinity.com"),
         ("casper wallet", "{572bed9e-4473-4f4f-b45e-7f7fe94c321f}"),
     ]
+
+    /// Les noms qui sont aussi des mots : « PhantomBuster » n'est pas une imitation de Phantom.
+    private static let nomsEntiers: Set<String> = ["phantom", "petra", "martian", "ronin"]
+
+    /// Les identifiants officiels du portefeuille dont `nom` porte le nom. Vide : un nom que Vigyl ne connaît pas.
+    private static func officiels(_ nom: String, _ liste: [(clé: String, identifiant: String)]) -> [String] {
+        for t in [nom.lowercased(), LettresTrompeuses.redresse(nom)] {
+            let mots = t.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+            let l = liste.filter { o in
+                nomsEntiers.contains(o.clé) ? mots.contains(o.clé) || t.replacing(" ", with: "").contains(o.clé + "wallet") : t.contains(o.clé)
+            }
+            if !l.isEmpty { return l.map(\.identifiant) }
+            if LettresTrompeuses.imiteMetaMask(t) { return liste.filter { $0.clé == "metamask" }.map(\.identifiant) }
+        }
+        return []
+    }
 
     /// Firefox. `signature` : signedState lu dans extensions.json (nil s'il manque).
     static func verdictFirefox(nom: String, identifiant: String, signature: Int?,
@@ -158,8 +177,9 @@ nonisolated enum ExtensionsOfficielles {
         // 0 absente, -1 inconnue, -2 cassée : pas signée par Mozilla, quel que soit l'identifiant.
         if let s = signature, s <= 0 { return .nonSignéeParMozilla(état: s) }
         let signée = signature != nil
-        if let o = firefox.first(where: { n.contains($0.clé) }) {
-            if identifiant != o.identifiant { return .imitation(officiel: o.identifiant) }
+        let vrais = officiels(nom, firefox)
+        if let premier = vrais.first {
+            if !vrais.contains(identifiant) { return .imitation(officiel: premier) }
             return signée ? .officielle : .sansEmpreinte
         }
         if firefox.contains(where: { $0.identifiant == identifiant }) { return signée ? .officielle : .sansEmpreinte }
@@ -173,13 +193,32 @@ nonisolated enum ExtensionsOfficielles {
         // 4 chargée à la main, 8 ligne de commande : hors boutique, quel que soit l'identifiant
         // (le champ « key » d'un manifest permet de copier l'identifiant officiel).
         if let e = emplacement, e == 4 || e == 8 { return .horsBoutique(emplacement: e) }
-        if let o = chromium.first(where: { n.contains($0.clé) }) {
-            if identifiant != o.identifiant { return .imitation(officiel: o.identifiant) }
+        let vrais = officiels(nom, chromium)
+        if let premier = vrais.first {
+            if !vrais.contains(identifiant) { return .imitation(officiel: premier) }
             return empreinte ? .officielle : .sansEmpreinte
         }
         if chromium.contains(where: { $0.identifiant == identifiant }) { return empreinte ? .officielle : .sansEmpreinte }
         if let référence = reconnues["chromium.\(n)"] { return référence == identifiant ? .reconnue : .imitation(officiel: référence) }
         return .nonVérifiée
+    }
+}
+
+/// LES LETTRES QUI SE RESSEMBLENT. Vu le 27 décembre 2026 sur la boutique de Mozilla : « MetaMesk WaIIet by Web3 », avec
+/// deux i majuscules à la place des l. Aucun mot de la liste ne le reconnaissait, donc la rubrique ne le montrait pas.
+nonisolated enum LettresTrompeuses {
+    private static let table: [Character: Character] = ["I": "l", "1": "l", "|": "l", "0": "o", "а": "a", "е": "e", "о": "o", "р": "p",
+                                                        "с": "c", "х": "x", "і": "i", "у": "y", "к": "k", "т": "t", "м": "m",
+                                                        "А": "a", "Е": "e", "О": "o", "Р": "p", "С": "c", "Х": "x", "К": "k", "Т": "t", "М": "m"]
+    static func redresse(_ s: String) -> String { String(s.map { table[$0] ?? $0 }).lowercased() }
+
+    /// Un mot de huit lettres à UNE lettre de « metamask ». Seulement celui là : c'est le plus imité, et aucun mot courant
+    /// n'en est si proche.
+    static func imiteMetaMask(_ t: String) -> Bool {
+        let vrai = Array("metamask")
+        return t.split { !$0.isLetter && !$0.isNumber }.contains { m in
+            m.count == vrai.count && zip(m, vrai).filter { $0 != $1 }.count == 1
+        }
     }
 }
 
@@ -206,10 +245,17 @@ nonisolated struct ÉvénementDuCoffre: Codable, Sendable, Identifiable, Equatab
 actor GardeCrypto {
     /// Mots qui désignent un portefeuille dans le nom ou l'identifiant d'une application ou d'une
     /// extension. Liste de départ, reprise du banc M20 : un portefeuille absent ici n'est pas vu.
-    static let mots = ["wallet", "metamask", "phantom", "rabby", "ledger", "trezor", "keplr",
-                       "coinbase", "exodus", "solflare", "backpack", "zerion", "rainbow", "petra",
-                       "tronlink", "keystone", "electrum", "atomic", "sparrow", "wasabi", "bitbox",
-                       "tangem", "argent", "braavos", "xverse", "unisat", "okx"]
+    ///
+    /// DEUX LISTES (audit du 27 décembre 2026). Une app dont le nom contient un de ces mots et qui n'est pas signée
+    /// perd son réseau (D106) : « argent », « atomic » et « okx » étaient cherchés n'importe où dans le nom, donc une
+    /// app française « Mon argent » faite par un ami aurait été coupée. Un nom de marque inventé se cherche partout ;
+    /// un mot du dictionnaire doit être un mot entier ; « argent » et « atomic » n'y sont plus, leurs vraies apps
+    /// s'appellent « Argent X » et « Atomic Wallet », vues par « argent x » et par « wallet ».
+    static let mots = ["wallet", "metamask", "rabby", "ledger live", "trezor", "keplr", "coinbase", "solflare",
+                       "zerion", "tronlink", "electrum", "bitbox", "tangem", "argent x", "argentx", "braavos",
+                       "xverse", "unisat"]
+    static let motsEntiers: Set<String> = ["phantom", "ledger", "exodus", "backpack", "rainbow", "petra", "keystone",
+                                           "sparrow", "wasabi", "okx"]
 
     static let identifiantsDeNavigateurs: Set<String> = [
         "com.brave.Browser", "com.google.Chrome", "org.mozilla.firefox", "company.thebrowser.Browser",
@@ -228,9 +274,17 @@ actor GardeCrypto {
         return équipesOfficielles.first { $0.noms.contains(n) || $0.identifiants.contains(identifiant) }?.équipe
     }
 
-    static func estUnPortefeuille(_ texte: String) -> Bool {
-        let t = texte.lowercased()
-        return mots.contains { t.contains($0) }
+    /// Des portefeuilles qui n'existent que dans un navigateur, et des mots de tous les jours : une app qui s'appelle
+    /// « Rainbow Six » n'en est pas un. Cherchés dans les extensions seulement.
+    static let motsDExtension: Set<String> = ["rainbow", "petra", "backpack", "keystone"]
+
+    static func estUnPortefeuille(_ texte: String, application: Bool = false) -> Bool {
+        // Lu deux fois : tel quel, puis avec ses lettres trompeuses redressées.
+        [texte.lowercased(), LettresTrompeuses.redresse(texte)].contains { t in
+            mots.contains { t.contains($0) }
+                || !(application ? motsEntiers.subtracting(motsDExtension) : motsEntiers).isDisjoint(with: t.split { !$0.isLetter && !$0.isNumber }.map(String.init))
+                || LettresTrompeuses.imiteMetaMask(t)
+        }
     }
 
     private let fichier: URL
@@ -279,7 +333,7 @@ actor GardeCrypto {
         var apps: [AppPortefeuille] = []
         var changé = false
         var coffreChangé = false
-        for a in applications where Self.estUnPortefeuille(a.nom) || Self.estUnPortefeuille(a.identifiant)
+        for a in applications where Self.estUnPortefeuille(a.nom, application: true) || Self.estUnPortefeuille(a.identifiant, application: true)
             || Self.identifiantsDeNavigateurs.contains(a.identifiant) {
             guard !a.dansLaCorbeille else { continue }
             let (équipe, adHoc, erreur, identité) = await Self.signature(a.chemin)

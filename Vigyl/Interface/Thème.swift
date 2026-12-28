@@ -49,6 +49,9 @@ enum Thème {
     /// Coupé, danger, ou un geste qui retire quelque chose.
     static let rouge = adaptée(sombre: hex(0xF25456), claire: hex(0xD62F31))
     static let violet = adaptée(sombre: hex(0xB29EFF), claire: hex(0x7A5CE6))
+    /// L'œil d'une mise à jour, 15 points dans la barre : plus francs que `violet`, sinon les deux se confondent à cette taille.
+    static let roseVif = adaptée(sombre: hex(0xFF5FA8), claire: hex(0xE0287A))
+    static let violetVif = adaptée(sombre: hex(0xB15CFF), claire: hex(0x8A2BE2))
     static let sarcelle = adaptée(sombre: hex(0x5FD6C7), claire: hex(0x16A394))
     static let ambre = adaptée(sombre: hex(0xF5C452), claire: hex(0xB8860B))
 
@@ -232,10 +235,6 @@ struct LigneDuPanneau: ButtonStyle {
                 .onHover { survol = $0 }
         }
     }
-}
-
-extension ButtonStyle where Self == TuileDuPanneau {
-    static var tuileDuPanneau: TuileDuPanneau { TuileDuPanneau() }
 }
 
 extension ButtonStyle where Self == LigneDuPanneau {

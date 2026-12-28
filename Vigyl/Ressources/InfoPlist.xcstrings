@@ -42,6 +42,24 @@
           }
         }
       }
+    },
+    "NSAppleEventsUsageDescription" : {
+      "comment" : "Pourquoi Vigyl parle au Finder, affiché par macOS",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you uninstall an app that belongs to the system, Vigyl asks the Finder to move it to the Trash. The Finder asks for your password or Touch ID, Vigyl never sees it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand tu désinstalles une app qui appartient au système, Vigyl demande au Finder de la mettre à la corbeille. Le Finder te demande ton mot de passe ou Touch ID, Vigyl ne le voit jamais."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

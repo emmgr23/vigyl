@@ -23,7 +23,7 @@ nonisolated struct FluxVu: Sendable, Hashable {
     let estRelevéOctets: Bool
     let genre: String
     /// Vrai pour une ligne de diagnostic : elle ne compte ni comme flux ni comme octets.
-    var estDiagnostic: Bool { Self.genresDiagnostic.contains(genre) }
+    var estDiagnostic: Bool { !(estRelevéOctets || genre == "S" || genre == "E") }
 
     /// D : le filtre démarre, octets entrants = applications bloquées dans sa configuration.
     /// F : le filtre s'arrête, octets entrants = code de raison d'Apple, brut.
@@ -48,7 +48,6 @@ nonisolated struct FluxVu: Sendable, Hashable {
     ///     et non flux : elle a déjà été annoncée à son ouverture, la compter comme un flux neuf
     ///     doublerait les totaux de l'application. application = l'émetteur, adresse et port =
     ///     l'extrémité coupée, verdict B.
-    static let genresDiagnostic: Set<String> = ["D", "F", "R", "P", "I", "G", "N", "T", "C"]
     /// Tous les genres admis. Une ligne d'un autre genre est illisible : avant le 10 septembre
     /// 2026, un genre inconnu était lu comme un flux entrant, donc compté à tort.
     static let genresConnus: Set<String> = ["S", "E", "O", "D", "F", "R", "P", "I", "G", "N", "T", "C"]
@@ -60,10 +59,6 @@ nonisolated struct FluxVu: Sendable, Hashable {
     }
 
     var extrémité: String { Self.extrémité(adresse: adresse, port: port) }
-
-    /// Le triplet qui sert à dédupliquer. Sans lui, 24 flux en 4 secondes, mesurés par M7,
-    /// donneraient 24 lignes de journal chaîné pour une seule information utile.
-    var triplet: String { "\(application)|\(adresse)|\(port)" }
 
     /// LA CLÉ QUI DÉCIDE SI UN FLUX S'ÉCRIT AU LOG, SANS LE PORT QUAND IL EST ÉPHÉMÈRE.
     static let débutPlageDynamique = 49152
@@ -118,6 +113,66 @@ nonisolated struct FluxVu: Sendable, Hashable {
         self.protocole = protocole
         bloqué = champs[6] == "B"
     }
+
+    /// Une ligne S, E ou O déjà lue par `LecteurRapide`.
+    init(application: String, adresse: String, port: Int, protocole: Int, sortant: Bool, horodatage: Date, bloqué: Bool,
+         genre: String, octetsEntrants: Int, octetsSortants: Int) {
+        self.application = application; self.adresse = adresse; self.port = port; self.protocole = protocole
+        self.sortant = sortant; self.horodatage = horodatage; self.bloqué = bloqué; self.genre = genre
+        estRelevéOctets = genre == "O"
+        self.octetsEntrants = octetsEntrants; self.octetsSortants = octetsSortants
+    }
+}
+
+nonisolated struct LecteurRapide {
+    /// 100 000 noms : une journée de torrent en voit 60 000. Au delà la table repart à vide.
+    private static let nomsMaximum = 100_000
+    private var applications: [Int: String] = [:]
+    private var adresses: [Int: String] = [:]
+
+    mutating func flux(_ l: UnsafeRawBufferPointer) -> FluxVu? {
+        // Les huit tabulations. Une neuvième, ou moins de huit : une autre règle décide.
+        var bornes: (Int, Int, Int, Int, Int, Int, Int, Int) = (0, 0, 0, 0, 0, 0, 0, 0), n = 0
+        for i in 0..<l.count where l[i] == 0x09 {
+            switch n { case 0: bornes.0 = i; case 1: bornes.1 = i; case 2: bornes.2 = i; case 3: bornes.3 = i
+                       case 4: bornes.4 = i; case 5: bornes.5 = i; case 6: bornes.6 = i; case 7: bornes.7 = i; default: return nil }
+            n += 1
+        }
+        guard n == 8, bornes.1 == bornes.0 + 2 else { return nil }
+        let g = l[bornes.0 + 1]
+        guard g == 0x4F || g == 0x53 || g == 0x45,                                  // O, S, E
+              let t = Self.instant(l, 0, bornes.0),
+              let port = Self.entier(l, bornes.3 + 1, bornes.4), let protocole = Self.entier(l, bornes.4 + 1, bornes.5),
+              let entrants = Self.entier(l, bornes.6 + 1, bornes.7), let sortants = Self.entier(l, bornes.7 + 1, l.count) else { return nil }
+        let a = Self.nom(UnsafeRawBufferPointer(rebasing: l[(bornes.1 + 1)..<bornes.2]), &applications) { s in
+            ÉmetteurVu.paquet(de: s.hasPrefix(".") ? String(s.dropFirst()) : s)
+        }
+        let d = Self.nom(UnsafeRawBufferPointer(rebasing: l[(bornes.2 + 1)..<bornes.3]), &adresses) { $0 }
+        return FluxVu(application: a, adresse: d, port: port, protocole: protocole, sortant: g == 0x53,
+                      horodatage: Date(timeIntervalSince1970: t), bloqué: bornes.6 == bornes.5 + 2 && l[bornes.5 + 1] == 0x42,
+                      genre: g == 0x4F ? "O" : g == 0x53 ? "S" : "E", octetsEntrants: entrants, octetsSortants: sortants)
+    }
+
+    private static func nom(_ o: UnsafeRawBufferPointer, _ table: inout [Int: String], _ fabrique: (String) -> String) -> String {
+        var h = Hasher(); h.combine(bytes: o); let clé = h.finalize()
+        if let s = table[clé] { return s }
+        if table.count >= nomsMaximum { table.removeAll(keepingCapacity: true) }
+        let s = fabrique(String(decoding: o, as: UTF8.self))
+        table[clé] = s
+        return s
+    }
+    /// 18 chiffres au plus : au delà, l'autre chemin décide.
+    private static func entier(_ l: UnsafeRawBufferPointer, _ a: Int, _ z: Int) -> Int? {
+        guard z > a, z - a <= 18 else { return nil }
+        var v = 0
+        for i in a..<z { let c = l[i]; guard c >= 0x30, c <= 0x39 else { return nil }; v = v * 10 + Int(c - 0x30) }
+        return v
+    }
+    /// « 1798398465.918 » : trois décimales, écrites par « %.3f ».
+    private static func instant(_ l: UnsafeRawBufferPointer, _ a: Int, _ z: Int) -> Double? {
+        guard z - a > 4, l[z - 4] == 0x2E, let s = entier(l, a, z - 4), let ms = entier(l, z - 3, z) else { return nil }
+        return Double(s * 1000 + ms) / 1000
+    }
 }
 
 nonisolated struct LectureFlux: Sendable {
@@ -156,6 +211,7 @@ nonisolated final class LecteurFlux: @unchecked Sendable {
     /// changement de jour, où le fichier neuf ne contient que des lignes postérieures.
     private var premièreLecture = true
     private var msDisque = 0
+    private var rapide = LecteurRapide()
 
     private static let formatJour: DateFormatter = {
         let f = DateFormatter()
@@ -211,6 +267,8 @@ nonisolated final class LecteurFlux: @unchecked Sendable {
     }
 
     /// Lit les lignes COMPLÈTES ajoutées à `nom` depuis `position`, et avance la position.
+    private static let tailleDUnMorceau = 8 << 20
+
     private func lis(_ nom: String, _ consommateur: ((FluxVu) -> Void)?) throws -> (flux: [FluxVu], illisibles: Int, octets: Int) {
         let chemin = "\(Self.dossier)/\(nom)"
         // Pas de fichier, donc rien à lire : ce qui apparaîtra ensuite sera du direct.
@@ -218,37 +276,54 @@ nonisolated final class LecteurFlux: @unchecked Sendable {
         let poignée = try FileHandle(forReadingFrom: URL(fileURLWithPath: chemin))
         defer { try? poignée.close() }     // fermeture de poignée : le seul try? admis
         try poignée.seek(toOffset: position)
-        let avantDisque = ContinuousClock.now
-        let données = try poignée.readToEnd() ?? Data()
-        let d = avantDisque.duration(to: .now)
-        msDisque += Int(d.components.seconds * 1000 + d.components.attoseconds / 1_000_000_000_000_000)
-
-        // On ne consomme que les lignes COMPLÈTES. Une ligne sans saut de ligne final est en
-        // cours d'écriture par la racine : on la laisse pour le prochain passage.
-        guard let dernierSaut = données.lastIndex(of: 0x0A) else { return ([], 0, 0) }
-        let complet = données[données.startIndex...dernierSaut]
-        position += UInt64(complet.count)
-
+        // PAR MORCEAUX DE 8 Mo. Le fichier du jour atteint 400 Mo un jour de torrent, et tout était lu
+        // d'un coup : 543 Mo d'empreinte mémoire au lancement, le 26 décembre 2026. Les lignes lues sont
+        // confiées au consommateur puis oubliées, un morceau suffit donc en mémoire. 8 Mo : 60 000
+        // lignes environ, et cinquante lectures pour le plus gros fichier vu.
+        //
         // LIGNE PAR LIGNE, SUR LES OCTETS. Avant le 14 octobre 2026, tout le fichier devenait UNE
         // chaîne (220,4 Mo le 9 octobre), puis un tableau de 3,3 millions de morceaux, puis autant
         // de `FluxVu` : trois copies de la journée en mémoire à la fois. Le rapport de macOS du
-        // 10 octobre à 23:31 (JetsamEvent) montre Vigyl à 1,81 Go résidents. Ici chaque ligne est
-        // décodée seule, puis oubliée si un consommateur la prend.
+        // 10 octobre à 23:31 (JetsamEvent) montre Vigyl à 1,81 Go résidents.
         var flux: [FluxVu] = []
         var illisibles = 0
-        var début = complet.startIndex
-        while début < complet.endIndex {
-            let saut = complet[début...].firstIndex(of: 0x0A) ?? complet.endIndex
-            if saut > début {
-                let ligne = String(decoding: complet[début..<saut], as: UTF8.self)
-                if let f = FluxVu(ligne: ligne[...]) {
-                    if let consommateur { consommateur(f) } else { flux.append(f) }
-                } else {
-                    illisibles += 1
+        var consommés = 0
+        var reste = Data()
+        while true {
+            // Chaque morceau relâché avant le suivant : FileHandle rend des objets d'Objective C.
+            let fini: Bool = try autoreleasepool {
+                let avantDisque = ContinuousClock.now
+                let morceau = try poignée.read(upToCount: Self.tailleDUnMorceau) ?? Data()
+                let d = avantDisque.duration(to: .now)
+                msDisque += Int(d.components.seconds * 1000 + d.components.attoseconds / 1_000_000_000_000_000)
+                guard !morceau.isEmpty else { return true }
+                reste.append(morceau)
+                // On ne consomme que les lignes COMPLÈTES. Une ligne sans saut de ligne final est en
+                // cours d'écriture par la racine : on la laisse pour le prochain passage.
+                guard let dernierSaut = reste.lastIndex(of: 0x0A) else { return false }
+                let complet = reste[reste.startIndex...dernierSaut]
+                complet.withUnsafeBytes { octets in
+                    var début = 0
+                    while début < octets.count {
+                        let saut = memchr(octets.baseAddress! + début, 0x0A, octets.count - début).map { octets.baseAddress!.distance(to: UnsafeRawPointer($0)) } ?? octets.count
+                        if saut > début {
+                            let ligne = UnsafeRawBufferPointer(rebasing: octets[début..<saut])
+                            if let f = rapide.flux(ligne) ?? FluxVu(ligne: String(decoding: ligne, as: UTF8.self)[...]) {
+                                if let consommateur { consommateur(f) } else { flux.append(f) }
+                            } else {
+                                illisibles += 1
+                            }
+                        }
+                        début = saut + 1
+                    }
                 }
+                consommés += complet.count
+                position += UInt64(complet.count)
+                reste = Data(reste[(dernierSaut + 1)...])
+                return morceau.count < Self.tailleDUnMorceau
             }
-            début = saut < complet.endIndex ? complet.index(after: saut) : complet.endIndex
+            if fini { break }
         }
-        return (flux, illisibles, complet.count)
+        return (flux, illisibles, consommés)
     }
 }

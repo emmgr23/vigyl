@@ -230,7 +230,7 @@ actor Shield {
     static let id: CapteurID = .persistance
     static let banc = Banc(
         geste: String(localized: "Écrire un plist dans ~/Library/LaunchAgents pendant que Vigyl tourne, clavier au repos", comment: "Texte de Vigyl"),
-        traceAttendue: String(localized: "Relevé de niveau 3 en moins d'une seconde, avec le label et le programme, puis un clic « désactiver » qui le met en quarantaine (M8)", comment: "Texte de Vigyl")
+        traceAttendue: String(localized: "Relevé de niveau 3 en moins d'une seconde, avec le label et le programme, puis un clic « désactiver » qui le met en quarantaine", comment: "Texte de Vigyl")
     )
 
     /// Cadence du scan complet, qui couvre les sources sans FSEvents (BTM, cron, profils, extensions).
@@ -358,6 +358,9 @@ actor Shield {
     /// Les sources qui n'ont pas pu être lues lors du DERNIER scan, avec leur raison. Vide quand
     /// tout a été mesuré. C'est ce que D5 exige de dire plutôt que de peindre en vert.
     private(set) var aveugles: [String] = []
+    /// Les mêmes, par emplacement : la rubrique n'écrit pas « Rien » pour une source qu'elle n'a pas lue.
+    private(set) var emplacementsNonLus: Set<EmplacementPersistance> = []
+    var détaillésLus: Bool { lectureDétaillée != nil }
 
     func surveille(_ gestionnaire: @escaping @Sendable ([String]) -> Void) throws {
         let s = SurveillantFichiers(chemins: Self.dossiersSurveillés, gestionnaire: gestionnaire)
@@ -381,7 +384,19 @@ actor Shield {
         return éléments.count
     }
 
+    /// UN SCAN À LA FOIS. `scanneSeul` attend launchctl, crontab et systemextensionsctl : un acteur
+    /// laisse entrer un second appel pendant ces attentes. Deux scans croisés (la cadence et un
+    /// fichier touché) comparaient alors au même inventaire, et annonçaient deux fois la même chose
+    /// ou un « disparu » suivi d'un « apparu ».
     func scanne() async throws -> [ChangementPersistance] {
+        let précédent = dernierScan
+        let ceScan = Task { _ = try? await précédent?.value; return try await scanneSeul() }
+        dernierScan = ceScan
+        return try await ceScan.value
+    }
+    private var dernierScan: Task<[ChangementPersistance], Error>?
+
+    private func scanneSeul() async throws -> [ChangementPersistance] {
         let maintenant = horloge.maintenant()
         var courant: [String: ÉlémentPersistance] = [:]
         // D5 : une source qui n'a pas pu lire ne rend pas une liste vide, elle se déclare aveugle.
@@ -406,6 +421,7 @@ actor Shield {
         for e in sources { courant[e.id] = e }
         aveugles = aveuglesVus.map { "\($0.emplacement.nom) : \($0.raison)" }
         let emplacementsAveugles = Set(aveuglesVus.map(\.emplacement))
+        emplacementsNonLus = emplacementsAveugles
         // La source détaillée n'entre que si une lecture existe dans cette session. Sinon ses anciens
         // éléments sont gardés tels quels dans l'inventaire, ni disparus ni comparés.
         let détailléeActive = lectureDétaillée != nil
@@ -421,7 +437,7 @@ actor Shield {
         }
 
         var changements: [ChangementPersistance] = []
-        var ancien = Dictionary(uniqueKeysWithValues: inv.éléments.map { ($0.id, $0) })
+        var ancien = Dictionary(inv.éléments.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var déjàVus = Set(inv.déjàVus ?? [])
         // Première lecture détaillée de l'histoire de cet inventaire : ses éléments sont une ligne de base, pas des apparitions.
         let détailléeInédite = détailléeActive && !ancien.keys.contains { $0.hasPrefix(Self.préfixeDétaillé) }
@@ -437,12 +453,12 @@ actor Shield {
         }
         for (id, e) in courant {
             if let vieux = ancien.removeValue(forKey: id) {
-                if vieux.empreinte != e.empreinte {
+                if vieux.empreinte != e.empreinte, !Self.estÀVigyl(e) {
                     let m = ÉlémentPersistance(id: id, emplacement: e.emplacement, nom: e.nom, détail: e.détail, empreinte: e.empreinte, premièreVue: vieux.premièreVue, dernièreModification: maintenant)
                     changements.append(.init(genre: .modifié, élément: m))
                     courant[id] = m
                 } else {
-                    courant[id] = ÉlémentPersistance(id: id, emplacement: vieux.emplacement, nom: vieux.nom, détail: e.détail, empreinte: vieux.empreinte, premièreVue: vieux.premièreVue, dernièreModification: vieux.dernièreModification)
+                    courant[id] = ÉlémentPersistance(id: id, emplacement: vieux.emplacement, nom: Self.estÀVigyl(e) ? e.nom : vieux.nom, détail: e.détail, empreinte: Self.estÀVigyl(e) ? e.empreinte : vieux.empreinte, premièreVue: vieux.premièreVue, dernièreModification: vieux.dernièreModification)
                 }
             } else {
                 let n = ÉlémentPersistance(id: id, emplacement: e.emplacement, nom: e.nom, détail: e.détail, empreinte: e.empreinte, premièreVue: maintenant, dernièreModification: maintenant)
@@ -460,6 +476,10 @@ actor Shield {
         inv.déjàVus = déjàVus.isEmpty ? nil : déjàVus.sorted()
         try persiste(inv)
         return changements
+    }
+
+    private static func estÀVigyl(_ e: ÉlémentPersistance) -> Bool {
+        e.emplacement == .extensionsSystème && e.id.hasPrefix("sysext:com.emm.Vigyl.") && e.détail.hasPrefix("4YP5DUU8MU · ")
     }
 
     private func persiste(_ inv: InventairePersistance) throws {
@@ -543,7 +563,7 @@ actor Shield {
                     .map { String($0.split(separator: ":", maxSplits: 1).last ?? "").trimmingCharacters(in: .whitespaces) }
             }
             guard let identifiant = champ("Identifier"), identifiant != "Unknown Developer" else { continue }
-            let exécutable = champ(String(localized: "Executable Path", comment: "Texte de Vigyl")) ?? champ("URL") ?? ""
+            let exécutable = champ("Executable Path") ?? champ("URL") ?? ""
             guard !exécutable.isEmpty, exécutable != "(null)" else { continue }
             let nom = champ("Name").flatMap { $0 == "(null)" ? nil : $0 } ?? identifiant
             let description = "\(champ("Type") ?? "") · \(champ("Disposition") ?? "") · \(exécutable)"
@@ -606,7 +626,7 @@ actor Shield {
             guard avant != d else { return }
             let texte = DifférenceDeLignes.texte(avant: String(decoding: avant, as: UTF8.self),
                                                  après: String(decoding: d, as: UTF8.self))
-            let entête = String(localized: "Changé entre deux passages de Shield, vu le \(maintenant.formatted(date: .abbreviated, time: .standard))\n", comment: "Texte de Vigyl")
+            let entête = String(localized: "Changé entre deux passages de Vigyl, vu le \(maintenant.formatted(date: .abbreviated, time: .standard))\n", comment: "Texte de Vigyl")
             try écrisPrivé(Data((entête + texte).utf8), fichierDifférence)
             try écrisPrivé(d, copie)
         } catch {
@@ -710,7 +730,11 @@ actor Shield {
             // Un paquet peut apparaître deux fois en état vivant pendant un remplacement : une
             // seule ligne, sinon le dédoublonnage de l'inventaire s'en chargerait en silence.
             guard vues.insert(l.paquet).inserted else { continue }
-            var description = "\(l.équipe) · \(l.paquet) · \(l.nom) \(l.état)"
+            // PENDANT UN REMPLACEMENT, macOS écrit « - » à la place du nom et « validating by category » : un passage d'une
+            // seconde, pas un état. Le nom vient alors de la version d'avant, et l'état attendu est celui d'une extension en marche.
+            let enPassage = l.état.localizedCaseInsensitiveContains("validating") || l.état.localizedCaseInsensitiveContains("activating") || l.état.localizedCaseInsensitiveContains("realizing")
+            let nom = l.nom == "-" || l.nom.isEmpty ? lignes.first { $0.paquet == l.paquet && $0.nom != "-" && !$0.nom.isEmpty }?.nom ?? l.paquet : l.nom
+            var description = "\(l.équipe) · \(l.paquet) · \(nom) \(enPassage ? "[activated enabled]" : l.état)"
             // L'EMPREINTE PORTE SUR L'EXTENSION, PAS SUR SES RESTES. Journal du 23 septembre 2026,
             // 11:17 : « Changed: Narc in System extensions … 10 old versions waiting for the next
             // restart ». Chaque installation de Vigyl ajoute une ancienne version en attente, donc
@@ -723,7 +747,7 @@ actor Shield {
                 description += String(localized: " · \(n) anciennes versions en attente du prochain redémarrage", comment: "Accordé au pluriel par le catalogue")
             }
             éléments.append(ÉlémentPersistance(
-                id: "sysext:" + l.paquet, emplacement: .extensionsSystème, nom: l.nom,
+                id: "sysext:" + l.paquet, emplacement: .extensionsSystème, nom: nom,
                 détail: description, empreinte: empreinte,
                 premièreVue: maintenant, dernièreModification: maintenant))
         }

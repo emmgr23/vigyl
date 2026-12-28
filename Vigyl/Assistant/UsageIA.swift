@@ -40,12 +40,6 @@ nonisolated struct UsageConnexion: Codable, Sendable, Equatable {
     /// Les journées déjà écrites ne sont pas perdues : l'élagage ne fait que garder plus longtemps.
     static let joursGardés = 120
 
-    func journéesRécentes(maintenant: Date, calendrier: Calendar = .current) -> [JournéeUsage] {
-        guard let début = calendrier.date(byAdding: .day, value: -(Self.joursGardés - 1),
-                                          to: calendrier.startOfDay(for: maintenant)) else { return journées }
-        return journées.filter { $0.jour >= début }.sorted { $0.jour < $1.jour }
-    }
-
     var requêtesTotales: Int { journées.reduce(0) { $0 + $1.requêtes } }
     var jetonsEntréeTotaux: Int { journées.reduce(0) { $0 + $1.jetonsEntrée } }
     var jetonsSortieTotaux: Int { journées.reduce(0) { $0 + $1.jetonsSortie } }

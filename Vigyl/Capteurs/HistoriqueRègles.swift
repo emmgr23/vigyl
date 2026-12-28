@@ -32,26 +32,6 @@ nonisolated struct HistoriqueRègles: Codable, Sendable {
 
     private(set) var relevés: [RelevéRègles] = []
 
-    /// LE PREMIER POINT, ET IL EST MESURÉ. 527 règles pour la version 5358 : M10 et M11 du
-    /// 7 septembre 2026, consignées dans Docs/Listes_de_signatures.md, sur cette machine.
-    /// Il sert d'amorçage pour que le graphique ait un avant, et il porte sa source à l'écran.
-    /// Sans lui, la croissance ne serait visible qu'à la prochaine publication d'Apple.
-    static let amorçage: RelevéRègles = {
-        var installation = DateComponents()
-        // 2 septembre 2026, 06:35:41 UTC : la sortie de `xprotect version` relevée ce jour là.
-        installation.year = 2026; installation.month = 9; installation.day = 2
-        installation.hour = 6; installation.minute = 35; installation.second = 41
-        var relevé = DateComponents()
-        relevé.year = 2026; relevé.month = 9; relevé.day = 7; relevé.hour = 12
-        var calendrier = Calendar(identifier: .gregorian)
-        calendrier.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
-        return RelevéRègles(version: "5358",
-                            installéeLe: calendrier.date(from: installation) ?? .distantPast,
-                            règles: 527,
-                            relevéLe: calendrier.date(from: relevé) ?? .distantPast,
-                            msCompilation: 472,
-                            mesureConsignée: String(localized: "mesure M10 du 7 septembre 2026", comment: "Texte de Vigyl"))
-    }()
 
     /// Ajoute un relevé pour une version qui n'en a pas encore. Une version déjà relevée est
     /// MISE À JOUR et non dupliquée : Vigyl compile à chaque lancement, et vingt lancements dans
@@ -90,13 +70,11 @@ nonisolated struct HistoriqueRègles: Codable, Sendable {
     // MARK: Persistance
 
     static func lis(_ url: URL) -> HistoriqueRègles {
-        // Un fichier illisible n'est PAS un historique vide qu'on écraserait : il rend l'amorçage,
-        // et le prochain relevé s'ajoutera à côté. Règle 1 du projet.
-        guard let d = try? Data(contentsOf: url) else { return HistoriqueRègles(relevés: [Self.amorçage]) }
+        guard let d = try? Data(contentsOf: url) else { return HistoriqueRègles() }
         let déc = JSONDecoder()
         déc.dateDecodingStrategy = .iso8601
         guard let h = try? déc.decode(HistoriqueRègles.self, from: d), !h.relevés.isEmpty else {
-            return HistoriqueRègles(relevés: [Self.amorçage])
+            return HistoriqueRègles()
         }
         return h
     }

@@ -4,98 +4,112 @@
 //  Le panneau de la barre de menus. Il répond à une seule question avant toutes les autres :
 //  est-ce que quelque chose ne va pas ? Il ne dit jamais « ton Mac est sain » (D5) : il dit
 //  ce qu'il a regardé, et ce qu'il ne regarde pas encore.
-//
-//  Maintenant, de haut en bas, seulement ce qui change ou ce qui attend un geste :
-//  1. l'état en une ligne, dans la couleur de son sens, et les capteurs en un point ;
-//  2. les alertes graves, chacune avec « Voir » qui ouvre SA rubrique ;
-//  3. « À traiter » : les nouveautés qui attendent une décision, une ligne par rubrique ;
-//  4. « En ce moment » : le Mac, le réseau et les portefeuilles, en chiffres qui bougent ;
-//  5. « Rubriques » : les neuf rubriques de la barre, icône ET titre, chacune ouvre la sienne ;
-//  6. le battement et le journal, puis Ouvrir et Quitter.
-//  Deux autres onglets, Mémoire et Activité, quittent ou forcent à quitter une app (voir
-//  PanneauProcessus.swift).
-//  Les réglages de macOS « à regarder » (pare feu, session à distance, compte administrateur)
-//  restent sur l'accueil et dans Défenses : ils n'ont rien de neuf à dire à chaque ouverture.
 
 import AppKit
 import SwiftUI
 
 struct Console: View {
     @Environment(Vigie.self) private var vigie
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var ferme
-    enum Onglet: String, CaseIterable, Identifiable { case vigyl, mémoire, activité; var id: String { rawValue } }
-    @State private var onglet: Onglet = .vigyl
-    @State private var lecture = LectureActivité()
+    /// Posé quand l'œil est groupé avec les widgets : le panneau est alors une fenêtre de Vigyl (voir
+    /// `PanneauDeWidget`), que `dismiss` ne connaît pas.
+    var fermeLeGroupe: (() -> Void)?
+    private var icônes: IcônesDeLaBarre { .partagé }
+    /// Ce qui est sous la souris : son nom s'affiche dessous pour une app, au dessus pour une page de Vigyl.
+    @State private var survolé: String?
+    init(fermeLeGroupe: (() -> Void)? = nil, survolé: String? = nil) { self.fermeLeGroupe = fermeLeGroupe; _survolé = State(initialValue: survolé) }
+    private var trait: some View { Rectangle().fill(Color.primary.opacity(0.09)).frame(height: 1) }
+
+    /// UNE ICÔNE SANS CADRE, et son nom quand la souris est dessus, comme la page Barre de menus. `place` et `sur` :
+    /// sa colonne et leur nombre. Aux deux bouts le nom s'aligne sur l'icône au lieu de se centrer : la fenêtre
+    /// s'arrête 14 points plus loin et le couperait.
+    private func pastille<Dessin: View>(_ id: String, _ nom: String, place: Int, sur: Int, auDessus: Bool = false, largeur: CGFloat, hauteur: CGFloat, _ geste: @escaping () -> Void, @ViewBuilder _ dessin: () -> Dessin) -> some View {
+        Button(action: geste) {
+            dessin().frame(width: largeur, height: hauteur)
+                .background(Color.primary.opacity(survolé == id ? 0.12 : 0), in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { oui in if oui { survolé = id } else if survolé == id { survolé = nil } }
+        .overlay(alignment: Alignment(horizontal: place < 3 ? .leading : place >= sur - 3 ? .trailing : .center, vertical: auDessus ? .top : .bottom)) {
+            if survolé == id {
+                Text(nom).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Thème.texte).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 8).frame(height: 22).background(Thème.relief, in: .capsule).overlay(Capsule().strokeBorder(Thème.liseréFort, lineWidth: 1))
+                    .shadow(color: .black.opacity(0.3), radius: 7, y: 3).offset(y: auDessus ? -24 : 24).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .zIndex(survolé == id ? 1 : 0)
+        .accessibilityLabel(nom)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            entête
-            // Les alertes graves restent visibles quel que soit l'onglet : c'est l'œil rouge qui
-            // a fait ouvrir le panneau.
+        VStack(alignment: .leading, spacing: 12) {
             if !vigie.alertesGraves.isEmpty { alertesGraves }
-            Picker("", selection: $onglet) {
-                Text("Vigyl").tag(Onglet.vigyl)
-                Text("Mémoire").tag(Onglet.mémoire)
-                Text("Activité").tag(Onglet.activité)
-            }
-            .pickerStyle(.segmented).labelsHidden()
-            switch onglet {
-            case .vigyl:
-                if !nouveautés.isEmpty { àTraiter }
-                enCeMoment
-                rubriques
-                nettoyer
-            case .mémoire:
-                OngletMémoireDuPanneau(lecture: lecture)
-            case .activité:
-                OngletActivitéDuPanneau(lecture: lecture)
-            }
+            CarteDeMiseÀJour()
+            if !nouveautés.isEmpty { àTraiter }
+            if vigie.capteursAveugles > 0 { aveugles }
+            rangées
+            trait
+            rubriques
+            trait
+            if !retours.isEmpty { nouveauxRetours; trait }
             if let erreur = vigie.dernièreErreur { erreurJournal(erreur) }
             PiedDuPanneau(ouvre: { ouvre(nil) })
         }
-        // LA LECTURE NE TOURNE QUE SUR LES DEUX ONGLETS DE GESTE, ET PANNEAU VISIBLE. Elle relit
-        // 1 400 processus toutes les 3 s ; le panneau caché par `orderOut` n'est pas toujours
-        // détruit, d'où le test de visibilité à chaque tour.
-        .task(id: onglet) {
-            guard onglet != .vigyl else { return }
-            lecture.mémoire.journalise = { [vigie] ligne in vigie.trace("mémoire", ligne) }
-            await lecture.boucle(visible: {
-                NSApplication.shared.windows.contains { $0.className.contains("MenuBarExtra") && $0.isVisible }
-            })
-        }
+        .onAppear { icônes.relis() }
         // La largeur est posée sur le CONTENU, puis la marge s'ajoute autour. Dans l'autre ordre,
         // la marge est comprise dans la largeur et le contenu déborde, ce qui l'a rogné des deux
-        // côtés le 7 septembre 2026. 344 + 2 × 18 = 380 points de large.
-        .frame(width: 344, alignment: .leading)
-        .padding(18)
+        // côtés le 7 septembre 2026. 312 + 2 × 14 = 340 points de large.
+        .frame(width: 312, alignment: .leading)
+        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 8)
         .onExitCommand { fermeLePanneau() }
     }
 
-    // MARK: 1. L'en tête
+    // MARK: 1. Les icônes masquées
 
-    private var entête: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Vigyl")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .tracking(1.4)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Thème.texteSecondaire)
-                Spacer(minLength: 8)
-                Button { ouvre(.ensemble) } label: {
-                    let aveugles = vigie.capteursAveugles
-                    PointDÉtat(texte: aveugles == 0
-                               ? String(localized: "\(vigie.états.count) capteurs actifs", comment: "Panneau de la barre ; accordé au pluriel par le catalogue")
-                               : String(localized: "\(aveugles) aveugles", comment: "Capteurs aveugles, accordé au pluriel par le catalogue"),
-                               couleur: aveugles == 0 ? Thème.vert : Thème.orange)
+    /// 8 par ligne : 8 × 39 = 312. L'icône de l'app et pas sa petite image de la barre : la lire demanderait
+    /// d'enregistrer l'écran, et Vigyl ne le demande pas.
+    @ViewBuilder private var rangées: some View {
+        let l = icônes.rangées
+        if icônes.active, !l.isEmpty {
+            RangéeQuiPasseÀLaLigne(espace: 0) {
+                ForEach(Array(l.enumerated()), id: \.element.id) { n, a in
+                    pastille(a.id, a.nom, place: n % 8, sur: 8, largeur: 39, hauteur: 38, { fermeLePanneau(); icônes.ouvre(a) }) {
+                        if let s = a.symbole { Image(systemName: s).font(.system(size: 16, weight: .medium)).foregroundStyle(a.système ? Thème.texteSecondaire : Thème.orange) }
+                        else { Image(nsImage: IcônesDeLaBarre.image(a.chemin)).resizable().interpolation(.high).frame(width: 27, height: 27) }
+                    }
                 }
-                .buttonStyle(.plain)
-                .help("Les capteurs de Vigyl, sur l'accueil. Un capteur aveugle n'est jamais vert.")
             }
-            // La même phrase que l'en tête de la fenêtre : deux endroits, un seul état.
-            ÉtatDeLaFenêtre(taille: 17)
+            .zIndex(2)
+        } else if let c = icônes.concurrent {
+            VStack(alignment: .leading, spacing: 9) {
+                Label { Text(String(localized: "\(c) range déjà ta barre", comment: "Panneau de la barre ; un nom d'app")).font(.system(size: 13, weight: .medium)).foregroundStyle(Thème.texte) }
+                    icon: { Image(systemName: "exclamationmark.triangle").font(.system(size: 13, weight: .medium)).foregroundStyle(Thème.orange) }
+                Button(String(localized: "Fermer \(c) et reprendre la barre", comment: "Barre de menus, bouton ; un nom d'app")) { icônes.fermeLeConcurrent() }.buttonStyle(.neutrePetit)
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading).surfaceDePanneau(rayon: 11)
+        } else {
+            Button {
+                ouvre(.widgets)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "menubar.rectangle").font(.system(size: 14, weight: .medium)).frame(width: 22)
+                    Text((icônes.active ? String(localized: "Aucune app masquée n'est ouverte", comment: "Panneau de la barre") : String(localized: "Ranger des icônes ici", comment: "Panneau de la barre")))
+                        .font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Thème.texteTertiaire)
+                }
+                .foregroundStyle(Thème.texte).padding(.horizontal, 12).frame(height: 38).contentShape(.rect)
+            }
+            .buttonStyle(TuileDuPanneau(rayon: 11))
         }
+    }
+
+    /// Un capteur aveugle ne se tait jamais.
+    private var aveugles: some View {
+        Button { ouvre(.ensemble) } label: {
+            PointDÉtat(texte: String(localized: "\(vigie.capteursAveugles) aveugles", comment: "Capteurs aveugles, accordé au pluriel par le catalogue"), couleur: Thème.orange)
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: 2. Les alertes graves
@@ -117,7 +131,7 @@ struct Console: View {
                         if a.acquittable {
                             Button("C'est OK") { withAnimation(.snappy) { vigie.acquitte(a) } }
                                 .buttonStyle(.neutrePetit)
-                                .help("Tu as regardé et ce n'est pas un danger : l'œil arrête de clignoter pour cette alerte. Elle reste au journal de bord.")
+                                .help("Tu as regardé et ce n'est pas un danger : l'œil arrête de clignoter pour cette alerte. Elle reste dans Alertes.")
                         }
                         Button("Voir") { ouvre(Rubrique(rawValue: a.rubrique)) }
                             .buttonStyle(.pleinRouge)
@@ -147,26 +161,24 @@ struct Console: View {
     /// rubriques qui ont quelque chose à trancher apparaissent : une ligne à zéro serait du bruit.
     private var nouveautés: [Nouveauté] {
         var l: [Nouveauté] = []
-        let démarrage = vigie.nouveautésShield.count
+        let démarrage = vigie.démarragesÀTrancher
         if démarrage > 0 { l.append(.init(rubrique: .shield, compte: String(localized: "\(démarrage) nouveautés", comment: "Panneau de la barre ; accordé au pluriel par le catalogue"))) }
-        let surface = vigie.nouveautésSurface.count
+        let surface = vigie.surfaceÀTrancher
         if surface > 0 { l.append(.init(rubrique: .surface, compte: String(localized: "\(surface) nouveautés", comment: "Panneau de la barre ; accordé au pluriel par le catalogue"))) }
-        let arrivées = vigie.nouvellesArrivées.count
-        if arrivées > 0 { l.append(.init(rubrique: .arrivées, compte: String(localized: "\(arrivées) à regarder", comment: "Panneau de la barre ; accordé au pluriel par le catalogue"))) }
-        let identités = vigie.identitésÀRegarder.count
+        let arrivées = vigie.arrivéesÀTrancher
+        if arrivées > 0 { l.append(.init(rubrique: .bases, compte: String(localized: "\(arrivées) à regarder", comment: "Panneau de la barre ; accordé au pluriel par le catalogue"))) }
+        let identités = vigie.identitésÀTrancher
         if identités > 0 { l.append(.init(rubrique: .applications, compte: String(localized: "\(identités) identités partagées", comment: "Panneau de la barre ; accordé au pluriel par le catalogue"))) }
         return l
     }
 
     private var àTraiter: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ÉtiquetteDeSection(titre: String(localized: "À traiter", comment: "Panneau de la barre"),
-                               précision: String(localized: "attend ta décision", comment: "Panneau de la barre"))
             VStack(spacing: 0) {
                 ForEach(nouveautés) { n in
                     Button { ouvre(n.rubrique) } label: {
                         HStack(spacing: 10) {
-                            CarréTeinté(symbole: n.rubrique.symbole, couleur: Thème.orange, côté: 26)
+                            Image(systemName: n.rubrique.symbole).font(.system(size: 13, weight: .medium)).foregroundStyle(Thème.orange).frame(width: 20)
                             Text(n.rubrique.titre).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Thème.texte)
                             Spacer(minLength: 8)
                             Text(n.compte).font(.system(size: 12.5)).foregroundStyle(Thème.orange)
@@ -176,7 +188,7 @@ struct Console: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.ligneDuPanneau)
-                    if n.id != nouveautés.last?.id { Divider().padding(.leading, 46) }
+                    if n.id != nouveautés.last?.id { Divider().padding(.leading, 40) }
                 }
             }
             .clipShape(.rect(cornerRadius: 12, style: .continuous))
@@ -184,170 +196,47 @@ struct Console: View {
         }
     }
 
-    // MARK: 4. En ce moment
+    // MARK: 4. Les pages
 
-    private var enCeMoment: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ÉtiquetteDeSection(titre: String(localized: "En ce moment", comment: "Panneau de la barre"))
-            // Quatre tuiles et non plus une carte coupée de traits : chacune s'éclaire sous la
-            // souris et mène à sa rubrique. 4 × 81,5 + 3 × 6 = 344.
-            HStack(alignment: .top, spacing: 6) {
-                celluleProcesseur
-                celluleMémoire
-                celluleRéseau
-                celluleCrypto
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-
-    /// Le processeur du dernier relevé (sur 10 s). Orange seulement si macOS dit le Mac chaud (D5).
-    private var celluleProcesseur: some View {
-        let r = vigie.relevésPerformance.last
-        // La courbe : les 60 derniers relevés, soit 10 minutes à un relevé toutes les 10 s.
-        let courbe = vigie.relevésPerformance.suffix(60).compactMap(\.cpuOccupé)
-        let couleur: Color? = (r?.thermique ?? 0) >= 2 ? Thème.orange : nil
-        return cellule(rubrique: .performance, symbole: "cpu", titre: String(localized: "Processeur", comment: "Panneau de la barre, cellule"),
-                       valeur: r?.cpuOccupé.map { "\(Int($0.rounded())) %" } ?? "…",
-                       contexte: r?.charge.map { String(localized: "charge \($0.formatted(.number.precision(.fractionLength(1)).locale(Langue.locale)))", comment: "Panneau de la barre, cellule Processeur") } ?? "",
-                       couleur: couleur) {
-            PetiteCourbe(valeurs: courbe, couleur: couleur ?? Thème.bleu).frame(height: 16)
-                .help("Les 10 dernières minutes")
-        }
-    }
-
-    /// La mémoire UTILISÉE, comme la carte Mémoire de l'accueil et le « Mémoire utilisée » du
-    /// Moniteur d'activité : mémoire des apps + mémoire réservée au système + mémoire comprimée,
-    /// sur le total. Lue à chaque dessin (host_statistics64, une lecture du noyau). Orange seulement
-    /// quand macOS dit la pression tendue ou critique.
-    private var celluleMémoire: some View {
-        var part: Int?
-        if let c = CompositionMémoire(vm: SignauxPerformance.mémoire(), taillePage: SignauxPerformance.taillePage, total: SignauxPerformance.mémoireTotale) {
-            let utilisée = Double(c.programmes + c.système + c.compressée)
-            part = Int((utilisée / Double(max(c.total, 1)) * 100).rounded())
-        }
-        let pression = SignauxPerformance.pression()
-        let couleur: Color? = (pression ?? 1) >= 2 ? Thème.orange : nil
-        return cellule(rubrique: .performance, symbole: "memorychip", titre: String(localized: "Mémoire", comment: "Tuile Performance"),
-                       valeur: part.map { "\($0) %" } ?? "…",
-                       contexte: String(localized: "pression \(VuePerformance.motPression(pression).lowercased(with: Langue.locale))", comment: "Panneau de la barre, onglet Mémoire"),
-                       couleur: couleur) {
-            // La jauge de la mémoire utilisée, sur toute la largeur de la tuile.
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.primary.opacity(0.10))
-                    Capsule().fill(couleur ?? Thème.bleu).frame(width: g.size.width * CGFloat(min(max(Double(part ?? 0) / 100, 0), 1)))
-                }
-            }
-            .frame(height: 4)
-            .padding(.vertical, 6)
-        }
-    }
-
-    /// Le réseau d'aujourd'hui : les flux coupés par tes règles et les premières paroles.
-    private var celluleRéseau: some View {
-        let coupés = vigie.coupésAujourdhui
-        let premières = vigie.nombreDePremièresParolesAujourdhui
-        return cellule(rubrique: .narc, titre: String(localized: "Réseau", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre"),
-                       valeur: Nombre.lisible(coupés),
-                       contexte: premières == 0
-                           ? String(localized: "coupés, aucune 1re parole", comment: "Panneau de la barre, cellule Réseau")
-                           : String(localized: "coupés, \(premières) 1res paroles", comment: "Panneau de la barre, cellule Réseau ; accordé au pluriel par le catalogue"),
-                       couleur: nil)
-    }
-
-    /// Les portefeuilles : combien sont sous garde, et combien d'extensions restent à vérifier.
-    private var celluleCrypto: some View {
-        let c = vigie.coffre
-        let gardées = c?.apps.filter { $0.gardéeDepuis != nil }.count ?? 0
-        let extensions = c?.navigateurs.flatMap(\.extensions) ?? []
-        let àVérifier = extensions.filter { $0.verdict != .officielle && $0.verdict != .reconnue }.count
-        return cellule(rubrique: .crypto, titre: String(localized: "Crypto", comment: "Panneau de la barre, cellule"),
-                       valeur: c == nil ? "…" : "\(gardées)",
-                       contexte: àVérifier == 0
-                           ? String(localized: "sous garde", comment: "Panneau de la barre, cellule Crypto")
-                           : String(localized: "sous garde, \(àVérifier) à vérifier", comment: "Panneau de la barre, cellule Crypto ; accordé au pluriel par le catalogue"),
-                       couleur: àVérifier > 0 ? Thème.orange : nil)
-    }
-
-    private func cellule(rubrique: Rubrique, symbole: String? = nil, titre: String, valeur: String, contexte: String, couleur: Color?) -> some View {
-        cellule(rubrique: rubrique, symbole: symbole, titre: titre, valeur: valeur, contexte: contexte, couleur: couleur) { EmptyView() }
-    }
-
-    private func cellule<Bas: View>(rubrique: Rubrique, symbole: String? = nil, titre: String, valeur: String, contexte: String, couleur: Color?,
-                                    @ViewBuilder bas: () -> Bas) -> some View {
-        Button { ouvre(rubrique) } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 4) {
-                    Image(systemName: symbole ?? rubrique.symbole).font(.system(size: 10.5, weight: .medium))
-                    Text(titre).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
-                }
-                .foregroundStyle(Thème.texteSecondaire)
-                Text(valeur)
-                    .font(.system(size: 20, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(couleur ?? Thème.texte)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                bas()
-                Text(contexte)
-                    .font(.system(size: 11))
-                    .foregroundStyle(couleur ?? Thème.texteTertiaire)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            // 8 points de marge : quatre tuiles de 81,5 points dans 344.
-            .padding(8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.tuileDuPanneau)
-        .help(String(localized: "Ouvrir \(rubrique.titre)", comment: "Panneau de la barre, aide d'un bouton"))
-    }
-
-    // MARK: 5. Les rubriques
-
-    /// Les neuf rubriques de la barre de la fenêtre, dans son ordre, chacune avec son titre.
-    /// 3 colonnes : 3 × 108 + 2 × 10 = 344, la largeur du panneau.
+    /// Les pages de la barre de la fenêtre, dans son ordre et avec ses symboles, sur une ligne : 312 points pour 11 pages au plus.
     private var rubriques: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ÉtiquetteDeSection(titre: String(localized: "Rubriques", comment: "Panneau de la barre"))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
-                ForEach(Rubrique.barre) { r in
-                    Button { ouvre(r) } label: {
-                        VStack(spacing: 6) {
-                            Image(systemName: r.symbole).font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(Thème.texte)
-                                .frame(height: 20)
-                            Text(r.titre).font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(Thème.texteSecondaire)
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 58, maxHeight: 58)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(TuileDuPanneau(rayon: 10))
-                    .help(String(localized: "Ouvrir \(r.titre)", comment: "Panneau de la barre, aide d'un bouton"))
-                }
+        let l = Rubrique.barre
+        return HStack(spacing: 0) {
+            ForEach(Array(l.enumerated()), id: \.element) { n, r in
+                pastille(r.rawValue, r.titre, place: n, sur: l.count, auDessus: true, largeur: 312 / CGFloat(max(l.count, 1)), hauteur: 30, {
+                    if r == .ménage { fermeLePanneau(); NotificationCenter.default.post(name: .vigylOuvreLeNettoyage, object: nil) } else { ouvre(r) }
+                }) { Image(systemName: r.symbole).font(.system(size: 14, weight: .medium)).foregroundStyle(survolé == r.rawValue ? Thème.texte : Thème.texteSecondaire) }
             }
         }
+        .zIndex(3)
     }
 
-    private var nettoyer: some View {
-        Button {
-            fermeLePanneau()
-            NotificationCenter.default.post(name: .vigylOuvreLeNettoyage, object: nil)
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "bubbles.and.sparkles").font(.system(size: 15, weight: .medium)).frame(width: 22)
-                Text("Nettoyer ton Mac").font(.system(size: 13, weight: .medium))
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Thème.texteTertiaire)
+    // MARK: 5. Les retours
+
+    private var retours: [NouveauRetour] { NouveauRetour.tous }
+
+    private var nouveauxRetours: some View {
+        VStack(spacing: 2) {
+            ForEach(retours.prefix(3)) { r in
+                Button { CheminDesRetours.partagé.cible = r.cible; ouvre(.retours) } label: {
+                    HStack(spacing: 10) {
+                        PastilleDuNouveau(nombre: r.nombre)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: r.titre).font(.system(size: 13, weight: .medium)).foregroundStyle(Thème.texte).lineLimit(1)
+                            Text(verbatim: r.quoi + ", " + ilYA(r.date)).font(.system(size: 11.5)).foregroundStyle(Thème.texteSecondaire).lineLimit(1)
+                        }
+                        Spacer(minLength: 6)
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Thème.texteTertiaire)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(survolé == r.id ? Thème.orange.opacity(0.24) : Thème.orange.opacity(0.13), in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
+                }
+                .buttonStyle(.plain).onHover { oui in if oui { survolé = r.id } else if survolé == r.id { survolé = nil } }
             }
-            .foregroundStyle(Thème.texte)
-            .padding(.horizontal, 12).frame(height: 38)
-            .contentShape(.rect)
+            if retours.count > 3 {
+                Button { ouvre(.retours) } label: { Text("+ \(retours.count - 3) autres").font(.system(size: 12, weight: .medium)).foregroundStyle(Thème.orange).padding(.top, 5).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
+            }
         }
-        .buttonStyle(TuileDuPanneau(rayon: 10))
     }
 
     private func erreurJournal(_ texte: String) -> some View {
@@ -363,13 +252,13 @@ struct Console: View {
     private func ouvre(_ rubrique: Rubrique?) {
         vigie.rubriqueDemandée = (rubrique ?? .ensemble).rawValue
         fermeLePanneau()
-        openWindow(id: FenêtrePrincipale.identifiant)
-        NSApplication.shared.activate()
+        OuvreurDeFenêtres.partagé.ouvre(FenêtrePrincipale.identifiant)
     }
 
     /// Referme le panneau de la barre de menus. Sans ça, il restait ouvert par dessus la fenêtre
     /// qu'on vient de demander, ce qui obligeait à cliquer ailleurs pour s'en débarrasser.
     private func fermeLePanneau() {
+        if let fermeLeGroupe { fermeLeGroupe(); return }
         ferme()
         // Filet : `dismiss` est documenté pour le contenu d'un MenuBarExtra en style fenêtre, mais
         // il ne ferme pas le panneau sur toutes les versions.
@@ -385,49 +274,46 @@ struct Console: View {
 
 // MARK: 6. Le pied du panneau
 
-/// Le battement et le journal, puis Ouvrir et Quitter. SEUL à se redessiner chaque seconde : avant,
+/// Ouvrir et Quitter, et le battement s'il s'arrête. SEUL à se redessiner chaque seconde : avant,
 /// la `TimelineView` d'une seconde enveloppait tout le panneau, qui se recalculait en entier pour
 /// faire avancer le compteur du battement.
 private struct PiedDuPanneau: View {
     @Environment(Vigie.self) private var vigie
     let ouvre: () -> Void
-    static let largeurDesBoutons: CGFloat = 120
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
+            // UN SILENCE OU UNE CHAÎNE CASSÉE, ET RIEN SINON : le battement et le nombre de lignes, quand tout
+            // marche, sont sur l'accueil.
             TimelineView(.periodic(from: .now, by: 1)) { _ in
-                let maintenant = vigie.horloge.maintenant()
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(vigie.battementRécent ? Thème.vert : Thème.rouge)
-                        .frame(width: 6, height: 6)
-                    Text(battementTexte(maintenant))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Thème.texteSecondaire)
-                    Spacer()
-                    if let i = vigie.intégrité {
-                        Text(i.intacte ? String(localized: "Journal intact, \(i.lignes) lignes", comment: "Texte de Vigyl") : String(localized: "Chaîne cassée", comment: "Texte de Vigyl"))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(i.intacte ? Thème.texteSecondaire : Thème.rouge)
-                    }
+                if vigie.dernierBattement != nil, !vigie.battementRécent {
+                    PointDÉtat(texte: battementTexte(vigie.horloge.maintenant()), couleur: Thème.rouge).padding(.bottom, 12)
                 }
             }
-            HStack {
-                Button(action: ouvre) { Text("Ouvrir Vigyl").frame(minWidth: Self.largeurDesBoutons) }
-                    .buttonStyle(.plein)
+            if vigie.intégrité?.intacte == false { PointDÉtat(texte: String(localized: "Chaîne cassée", comment: "Texte de Vigyl"), couleur: Thème.rouge).padding(.bottom, 12) }
+            // DEUX MOTS, À LA MÊME TAILLE. Deux gros boutons pleins jusqu'au 24 décembre 2026 : le rouge de Quitter, le
+            // geste le plus rare, était ce qu'on voyait en premier. Il reste écrit en rouge : il arrête tous les capteurs.
+            HStack(spacing: 4) {
+                Button(action: ouvre) { Text("Ouvrir Vigyl").foregroundStyle(Thème.texte).modifier(MotDuPied()) }
                     .keyboardShortcut(.defaultAction)
                 Spacer()
-                // Rouge plein, écrit en blanc : quitter arrête tous les capteurs, c'est la seule
-                // action de ce panneau qui fait perdre quelque chose.
-                Button { NSApplication.shared.terminate(nil) } label: { Text("Quitter").frame(minWidth: Self.largeurDesBoutons) }
-                    .buttonStyle(BoutonPlein(couleur: Thème.rouge, texte: .white))
+                Button { NSApplication.shared.terminate(nil) } label: { Text("Quitter").foregroundStyle(Thème.rouge).modifier(MotDuPied()) }
                     .keyboardShortcut("q")
             }
+            .buttonStyle(.plain).padding(.horizontal, -8)
+        }
+    }
+
+    private struct MotDuPied: ViewModifier {
+        @State private var survol = false
+        func body(content: Content) -> some View {
+            content.font(.system(size: 13, weight: .medium)).padding(.horizontal, 10).frame(height: 30)
+                .background(Color.primary.opacity(survol ? 0.10 : 0), in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect).onHover { survol = $0 }
         }
     }
 
     private func battementTexte(_ maintenant: Date) -> String {
-        guard let d = vigie.dernierBattement else { return String(localized: "Aucun battement encore", comment: "Texte de Vigyl") }
+        guard let d = vigie.dernierBattement else { return String(localized: "Premier battement dans quelques secondes", comment: "Panneau de la barre, juste après le lancement") }
         let s = Int(maintenant.timeIntervalSince(d))
         return vigie.battementRécent ? String(localized: "Battement il y a \(s) s", comment: "Texte de Vigyl") : String(localized: "Silence depuis \(s) s", comment: "Texte de Vigyl")
     }

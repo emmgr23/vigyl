@@ -37,7 +37,7 @@ final class Bancs {
         } else {
             note(String(localized: "\n## \(nom) TERMINÉE à \(JournalDébogage.horodatage(Date())), en \(Int(secondes)) s", comment: "Texte de Vigyl"))
         }
-        note(String(localized: "Copie tout ce qui est au dessus et donne-le à Claude.", comment: "Texte de Vigyl"))
+        note(String(localized: "Copie tout ce qui est au-dessus et donne-le à Claude.", comment: "Texte de Vigyl"))
         progression = nil
         enCours = nil
         débutMesure = nil
@@ -68,7 +68,7 @@ final class Bancs {
     /// La dernière étape rapportée par le système pour Veille.
     private var étapeVeille: ÉtapeNarc = .pasDemandé
 
-    /// Le relevé que l'extension réécrit toutes les 5 s (Veille/main.swift).
+    /// Le relevé de l'extension, écrit quand il change et toutes les 30 s au plus (Veille/main.swift).
     nonisolated static let relevéVeille = "/Library/Application Support/Vigyl/Veille/banc.txt"
     static let attenteVeille = 180
     static let mesureVeille = 60
@@ -120,7 +120,7 @@ final class Bancs {
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
         note(prête ? String(localized: "    Prête : les deux clients sont abonnés.", comment: "Texte de Vigyl")
-                   : String(localized: "    PAS PRÊTE après \(Self.attenteVeille) s. Le relevé ci dessous dit où elle s'est arrêtée.", comment: "Texte de Vigyl"))
+                   : String(localized: "    PAS PRÊTE après \(Self.attenteVeille) s. Le relevé ci-dessous dit où elle s'est arrêtée.", comment: "Texte de Vigyl"))
 
         if prête {
             note(String(localized: "\n### 3. Mesure de \(Self.mesureVeille) s", comment: "Texte de Vigyl"))
@@ -128,8 +128,8 @@ final class Bancs {
                 progression = String(localized: "Pendant \(s) s : ouvre une app, ouvre Ledger Live ou une extension de portefeuille dans Brave, lance une commande dans Terminal", comment: "Texte de Vigyl")
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
-            // Une passe d'écriture de plus (5 s) pour que le relevé contienne la fin de la mesure.
-            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            // Une passe d'écriture de plus (30 s pour les comptes) pour que le relevé contienne la fin de la mesure.
+            do { try await Task.sleep(for: .seconds(31)) } catch { return }
         }
 
         note(String(localized: "\n### 4. Le relevé de l'extension", comment: "Texte de Vigyl"))
@@ -212,7 +212,7 @@ final class Bancs {
             note(String(localized: "    → L'envoi a été refusé faute d'autorisation, la question reste entière. Elle vaut aussi pour un attaquant, qui devrait obtenir cette autorisation de toi.", comment: "Texte de Vigyl"))
         }
 
-        note(String(localized: "\n## Verdict : \(motifVu && f2 != nil ? String(localized: "TIENT", comment: "Mot d'un rapport de banc") : String(localized: "NE TIENT PAS, voir ci dessus"))", comment: "Texte de Vigyl"))
+        note(String(localized: "\n## Verdict : \(motifVu && f2 != nil ? String(localized: "TIENT", comment: "Mot d'un rapport de banc") : String(localized: "NE TIENT PAS, voir ci-dessus"))", comment: "Texte de Vigyl"))
         note(String(localized: "## Décide pour le capteur 1", comment: "Texte de Vigyl"))
         note(String(localized: "Acquis : la fausse invite se voit par les arguments quand ils portent le motif, et par une fenêtre appartenant à osascript dans les DEUX formes, sans aucune autorisation.", comment: "Texte de Vigyl"))
         if trompée {
@@ -418,7 +418,7 @@ final class Bancs {
         }
 
         note(String(localized: "\n## Ce que ça décide", comment: "Texte de Vigyl"))
-        note(String(localized: "Deux questions distinctes, et le 7 septembre 2026 elles ont reçu des réponses OPPOSÉES.", comment: "Texte de Vigyl"))
+        note(String(localized: "Deux questions distinctes, avec des réponses opposées.", comment: "Texte de Vigyl"))
         note(String(localized: "1. xprotect sait il analyser un fichier à la demande ? NON. Ses cinq sous commandes sont update, logs, version, check, status ; check regarde une mise à jour iCloud, pas un fichier. Un moteur devra donc être embarqué.", comment: "Texte de Vigyl"))
         note(String(localized: "2. les règles sont elles à télécharger ? NON. Elles sont sur le disque, en clair, lisibles par tous, mises à jour et signées par Apple. Aucune chaîne d'approvisionnement à défendre, ce qui était le risque principal de tout ajout de source.", comment: "Texte de Vigyl"))
         note(String(localized: "\nCE QUE CE BANC NE MESURE PAS, et ne prétendra jamais mesurer : le taux de détection. Il faudrait un échantillon malveillant sur cette machine, ce que le projet interdit. Zéro détection sur des fichiers sains ne prouve RIEN sur la capacité à détecter.", comment: "Texte de Vigyl"))
@@ -446,7 +446,7 @@ final class Bancs {
         guard enCours == nil else { return }
         commence("M11")
         defer { termine("M11") }
-        note(String(localized: "# M11, le moteur embarqué compile t il les règles d'Apple, et à quel prix", comment: "Texte de Vigyl"))
+        note(String(localized: "# M11, le moteur embarqué compile-t-il les règles d'Apple, et à quel prix", comment: "Texte de Vigyl"))
         note(String(localized: "\nExécutée le \(horodatage) depuis Vigyl (bundle com.emm.Vigyl).", comment: "Texte de Vigyl"))
         note(String(localized: "Lecture seule. Le banc n'installe rien et ne modifie aucun fichier d'Apple.", comment: "Texte de Vigyl"))
 
@@ -487,7 +487,7 @@ final class Bancs {
         }
 
         note(String(localized: "\n### 4. Analyse des arrivées réelles, chronométrée", comment: "Texte de Vigyl"))
-        note(String(localized: "    Les seuls fichiers que Vigyl soumet aux règles d'elle même : ceux qui peuvent s'exécuter.", comment: "Texte de Vigyl"))
+        note(String(localized: "    Les seuls fichiers que Vigyl soumet aux règles de lui-même : ceux qui peuvent s'exécuter.", comment: "Texte de Vigyl"))
         progression = String(localized: "Analyse des arrivées", comment: "Texte de Vigyl")
         let candidats = Self.arrivéesExécutables()
         if candidats.isEmpty { note(String(localized: "    Aucun fichier exécutable dans l'inventaire. Rien à analyser.", comment: "Texte de Vigyl")) }
@@ -1035,7 +1035,7 @@ final class Bancs {
         for _ in 0..<50 {
             let t = ContinuousClock.now
             if surLActeurPrincipal { await MainActor.run {} }
-            try? await Task.sleep(for: .milliseconds(20))   // la mesure elle même
+            try? await Task.sleep(for: .milliseconds(20))   // la mesure elle-même
             if surLActeurPrincipal { await MainActor.run {} }
             r.append(Double((t.duration(to: .now) - .milliseconds(20)) / .microseconds(1)) / 1000)
         }
@@ -1199,7 +1199,7 @@ final class Bancs {
             agent.arguments = [cheminScript]
             do { try agent.run() } catch { note(String(localized: "    ÉCHEC de lancement de l'agent : \(String(describing: error))", comment: "Texte de Vigyl")); continue }
             let pid = agent.processIdentifier
-            note(String(localized: "    Agent, PID \(pid). Il engendre lui même un enfant, un petit enfant et un double fork.", comment: "Texte de Vigyl"))
+            note(String(localized: "    Agent, PID \(pid). Il engendre lui-même un enfant, un petit enfant et un double fork.", comment: "Texte de Vigyl"))
 
             // 8 s : le script vit 9 s, l'écoute s'arrête avant sa mort pour ne pas dépendre d'elle.
             let r = await Task.detached { Bancs.écouteKqueue(pid: pid, secondes: 8, suivreDescendants: suivre) }.value
@@ -1720,7 +1720,7 @@ extension Bancs {
                           lignes: 25, délai: 60)
 
         note(String(localized: "\n## Décide pour le capteur d'intrusion", comment: "Texte de Vigyl"))
-        note(String(localized: "Chaque source ci dessus : lisible ou refusée, son coût, et ce qu'elle a vu. Le capteur n'utilisera que ce qui est lisible sans mot de passe et coûte moins de 100 ms par passe.", comment: "Texte de Vigyl"))
+        note(String(localized: "Chaque source ci-dessus : lisible ou refusée, son coût, et ce qu'elle a vu. Le capteur n'utilisera que ce qui est lisible sans mot de passe et coûte moins de 100 ms par passe.", comment: "Texte de Vigyl"))
     }
 
     nonisolated static func msM18(_ d: ContinuousClock.Instant) -> Int {

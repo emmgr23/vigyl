@@ -57,9 +57,9 @@ struct VueSurface: View {
                                 }
                                 Spacer()
                                 Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: c.fichier.chemin)]) }
-                                    .buttonStyle(.glass).controlSize(.small)
+                                    .buttonStyle(.neutrePetit)
                                 Button("C'est moi") { vigie.reconnaîtSurface(c) }
-                                    .buttonStyle(.glass).controlSize(.small)
+                                    .buttonStyle(.neutrePetit)
                             }
                             .padding(.vertical, 6)
                         }

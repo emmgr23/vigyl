@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="images/overview.png" width="900" alt="Vigyl overview: what waits for a decision, memory, processor, network flows and the state of each sensor">
+  <img src="images/overview.png" width="900" alt="Vigyl overview: what waits for a decision, then memory, smoothness, disk and network with who uses the most, and the state of each sensor">
 </p>
 
 ## Why Vigyl is different
@@ -57,6 +57,35 @@ The assistant is off until you connect a model. You can use a local one with **O
 
 Every outgoing connection, by app and by destination, with its rate. One switch cuts an app off. Vigyl tells you when an app talks for the first time.
 
+### Virus Scan
+
+<p align="center">
+  <img src="images/virus-scan.png" width="820" alt="Virus Scan page: a drop zone, then each download with what every check says about it">
+</p>
+
+Each program or archive you download is checked on its own, and you can drop any file to check it. On your Mac, Apple's own XProtect rules read programs, with the YARA-X engine. With your own free keys, its fingerprint (SHA-256) is looked up on VirusTotal and MalwareBazaar. The file itself never leaves your Mac. Each line also says which app brought the file, and from which site.
+
+"No one recognizes it" is a measurement, not a promise that the file is safe. Vigyl says so.
+
+### Security
+
+<p align="center">
+  <img src="images/security.png" width="820" alt="Security page: four tiles, Defenses, Startup, Auto-run and App identities">
+</p>
+
+- **Defenses**: FileVault, SIP, Gatekeeper, firewall, updates, what each one is for, and who can get into this Mac.
+- **Startup**: what launches on its own, agents, daemons, login items, cron, shell profiles. Disable and restore.
+- **Auto-run**: `mcp.json`, npm scripts, git hooks, files that can run something when you open a project.
+- **App identities**: two apps that carry the same identifier without coming from the same publisher.
+
+### Alerts
+
+<p align="center">
+  <img src="images/alerts.png" width="820" alt="Alerts page: what waits for an answer, with an It was me button on each line">
+</p>
+
+What changed on your Mac over the last 30 days. Red is dangerous, orange is a change: was it you? One click answers. Every line of the log carries the fingerprint of the one before, so a changed line shows.
+
 ### Clipboard: the fake "paste this in Terminal" pages
 
 <p align="center">
@@ -65,13 +94,13 @@ Every outgoing connection, by app and by destination, with its rate. One switch 
 
 A common attack today, called ClickFix, is a web page that asks you to copy a command and paste it into Terminal "to prove you are human". Vigyl recognizes the shape of these commands **when you copy, before you paste**. The menu bar eye turns red. What you copy is never written to disk.
 
-### Crypto wallets
+### Crypto Guard (experimental)
 
 <p align="center">
-  <img src="images/crypto.png" width="820" alt="A wallet app whose signature changed: Vigyl cut its network and lists what to do">
+  <img src="images/crypto.png" width="820" alt="Crypto Guard: the wallet app, the browser extension and the copied address, with the state of each">
 </p>
 
-Vigyl remembers who signs each wallet app. If the signature changes, which is how thieves replace a wallet with a copy, it cuts the network of that app and lists what to do, step by step. This is the only automatic block, and only you can lift it. It needs the network extension to be on. It also checks wallet extensions in your browsers, and warns you when a copied address is replaced by another one. It never reads your vault or your recovery phrase.
+Vigyl remembers who signs each wallet app. If the signature changes, which is how thieves replace a wallet with a copy, it cuts the network of that app and lists what to do, step by step. This is the only app it cuts on its own, and only you can lift it. It needs the network extension to be on. It also checks wallet extensions in your browsers, and when an address you copied is replaced by another one, it empties the clipboard and warns you. It never opens your vault, and never asks for your recovery phrase.
 
 ### Menu bar
 
@@ -81,27 +110,32 @@ Vigyl remembers who signs each wallet app. If the signature changes, which is ho
 
 CPU, GPU, memory, disk, network, battery and more, in the menu bar. Click one to see which apps use it, and quit an app that is stuck. Choose the items, their order, colors and spacing.
 
+It also shows the battery of your AirPods, mouse, keyboard, iPhone, iPad and Apple Watch, and keeps the menu bar icons you do not need under the eye.
+
 ### Cleanup
 
 <p align="center">
-  <img src="images/cleanup.png" width="440" alt="Cleanup window: leftovers from removed apps, caches, developer files, with checkboxes">
+  <img src="images/cleanup.png" width="820" alt="Cleanup page: tabs and a search field, the disk, four totals by verdict, then what each part weighs">
 </p>
 
-Leftovers from apps you removed, caches, old logs, developer files, forgotten installers. You see everything before, you check what goes, and it goes to the Trash. Folders of wallets, keys and passwords are never offered.
+Find what you no longer use: leftovers from apps you removed, folders no app claims, caches, what your projects can rebuild, exact duplicates, large files and apps you have not opened in a while, simulators. Each line says how long it has been unused and what Vigyl concludes: safe to delete, rebuilds itself, look first, or in use now. You check what goes, and it goes to the Trash. Apps are sorted by how long you have not opened them, and you can uninstall several at once with what they left behind. Folders of wallets, keys and passwords are never offered.
+
+<p align="center">
+  <img src="images/space.png" width="820" alt="A chart of the free space over a week, then what was written each day, largest first">
+</p>
+
+**Disk history** shows everything that was added to your Mac, day by day, with the time and the size, and tells you if it is still there or deleted since. A chart follows your free space. Vigyl can notify you when you lose more than 10, 20 or 50 GB in one day.
+
+For developers, one place for old Xcode builds, archives replaced by a newer build, system files copied from your devices, and simulators that can no longer start.
+
+Not sure about a big folder? Click **What is this?** Vigyl shows what it knows about it, and you can ask the AI if you can delete it.
 
 ### And also
 
 | | |
 |---|---|
-| **Files** | Each new download gets a fingerprint (SHA-256), looked up on VirusTotal and MalwareBazaar with your own keys. The file itself never leaves your Mac. |
-| **Startup** | What launches on its own: agents, daemons, login items, cron, shell profiles. Disable and restore. |
-| **Auto-run files** | `mcp.json`, npm scripts, git hooks: files that can run something when you open a project. |
-| **Apple's rules** | Apple's own XProtect rules, applied to programs by the YARA-X engine. |
 | **Remote access** | Open sessions, remote access ports, new accounts and administrators. |
-| **Defenses** | FileVault, SIP, Gatekeeper, firewall, updates, and what each one is for. |
-| **Performance** | Why the Mac is slow: processor, memory pressure, heat, and which app is responsible. |
-| **Programs** | Everything that runs, and which program started it. |
-| **Logbook** | A timeline of what happened. Each line carries the fingerprint of the one before, so a changed line shows. |
+| **Performance** | Why the Mac is slow: processor, memory pressure, heat, and which app is responsible. Also every program that runs, and which one started it. |
 | **Freeze the scene** | You think something got in? Vigyl keeps a disk snapshot and a case file of that moment. |
 
 ## Endpoint Security, granted by Apple
@@ -114,27 +148,31 @@ The extension that uses it is included, and still being tested: today, the senso
 
 **You need** macOS 27 or later, on a Mac with Apple silicon.
 
-1. Download the latest version from [Releases](../../releases).
-2. Move **Vigyl** to your **Applications** folder and open it.
+1. Download `Vigyl-….dmg` from the [latest release](../../releases/latest).
+2. Open the DMG, drag **Vigyl** onto **Applications**, then open it from there.
 3. For the Network section, macOS asks you to allow the network extension in System Settings.
 
-Vigyl is signed with a Developer ID and notarized by Apple. It is in English and French.
+Vigyl is signed with a Developer ID and notarized by Apple. It is in English and French. When a new version is out, it offers it: right click on the eye, then Update.
 
-**This is an early version.** It has been used every day on its author's Mac, and on few others so far. If something looks wrong, [open an issue](../../issues/new/choose).
+**This is an early version.** It has been used every day on its author's Mac, and on few others so far. If something looks wrong, open Feedback, next to Settings, to report it privately, or [open an issue](../../issues/new/choose).
 
 ## Privacy
 
 - No account, no telemetry, no server.
 - The log, the settings and the quarantine stay on your Mac.
-- Vigyl uses the internet for two things, both off until you set them up: the online AI you connect, and the fingerprint lookups.
+- Vigyl uses the internet for four things. The online AI you connect and the fingerprint lookups are off until you set them up. Once a day it asks GitHub for the number of the latest version, and sends nothing else. You can turn that off in Settings. And when you report a problem or suggest an idea from Vigyl, it goes through Apple's iCloud. Reports are private: only you and the developer can read them. The technical log that comes with a report leaves out your name, your files and the sites your apps talk to, and a switch leaves it out completely. Ideas are public. If you never open that page, Vigyl never contacts iCloud.
 - API keys are kept in the macOS Keychain.
-- Vigyl never asks for your password. A window that does so in its name is not Vigyl.
+- Vigyl never asks for your password. A window that does so in its name is not Vigyl. When you uninstall an app that belongs to the system, the Finder asks for it, in its own name, and Vigyl never sees it.
 
 ## Limits
 
 - Vigyl is not an antivirus, and it does not replace the protections of macOS.
 - A program that already has full control of the Mac can blind any security tool, this one included.
 - An explanation written by an AI can be wrong. That is why it is labeled.
+
+## Similar apps
+
+If you use or look for one of these, Vigyl covers a part of what they do, in one app: [LuLu](https://github.com/objective-see/LuLu) or Little Snitch for connections, [Stats](https://github.com/exelban/stats) or iStat Menus for the menu bar, [Pearcleaner](https://github.com/alienator88/Pearcleaner) or CleanMyMac for cleanup. Each of them goes further in its own field. Vigyl is not affiliated with any of them.
 
 ## Build it yourself
 

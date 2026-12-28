@@ -103,7 +103,7 @@ import SwiftUI
         guard let pid = g.pidApplication, pid != getpid(), let app = NSRunningApplication(processIdentifier: pid) else { return }
         let accepté = app.terminate()
         fermetures[g.id] = FermetureEnCours(nom: g.nom, octetsAvant: g.octets, depuis: .now, appli: true)
-        journalise(String(localized: "mémoire : Quitter demandé par toi pour \(g.nom) (\(Octets.lisible(Int(clamping: g.octets)))), \(accepté ? String(localized: "demande transmise", comment: "Mot d'une trace") : String(localized: "REFUSÉE par macOS", comment: "Mot d'une trace"))", comment: "Texte de Vigyl : trace, constat ou notification"))
+        journalise(String(localized: "mémoire : Quitter demandé par toi pour \(g.nom) (\(Octets.mémoire(Int(clamping: g.octets)))), \(accepté ? String(localized: "demande transmise", comment: "Mot d'une trace") : String(localized: "REFUSÉE par macOS", comment: "Mot d'une trace"))", comment: "Texte de Vigyl : trace, constat ou notification"))
         Task { await relisDansUnInstant() }
     }
 
@@ -138,7 +138,7 @@ import SwiftUI
                 let rendu = f.octetsAvant > (reste ?? 0) ? f.octetsAvant - (reste ?? 0) : 0
                 fermetures[id] = nil
                 dernièreLibération = Libération(nom: f.nom, octets: rendu, complet: reste == nil, date: maintenant)
-                journalise(String(localized: "mémoire : \(f.nom) \(reste == nil ? String(localized: "fermé", comment: "Mot d'une trace") : String(localized: "encore là après 60 s", comment: "Mot d'une trace")), \(Octets.lisible(Int(clamping: rendu))) rendus, mesurés", comment: "Texte de Vigyl : trace, constat ou notification"))
+                journalise(String(localized: "mémoire : \(f.nom) \(reste == nil ? String(localized: "fermé", comment: "Mot d'une trace") : String(localized: "encore là après 60 s", comment: "Mot d'une trace")), \(Octets.mémoire(Int(clamping: rendu))) rendus, mesurés", comment: "Texte de Vigyl : trace, constat ou notification"))
             } else if f.appli, écoulé > Self.délaiAvantForcer, !f.forcerPossible, f.forcerProposé == false {
                 fermetures[id]?.forcerPossible = true
                 fermetures[id]?.forcerProposé = true
@@ -269,7 +269,7 @@ struct VueMémoire: View {
     }
 
     private func message(_ a: ActionMémoire) -> String {
-        let o = Octets.lisible(Int(clamping: a.groupe.octets))
+        let o = Octets.mémoire(Int(clamping: a.groupe.octets))
         return switch a {
         case .quitter(let g): String(localized: "Ses fenêtres se ferment, comme avec ⌘Q. Si quelque chose n'est pas enregistré, \(g.nom) te le demandera. Il occupe \(o) en ce moment.", comment: "Message de confirmation de la rubrique Mémoire")
         case .forcer(let g): String(localized: "\(g.nom) ne répond pas à la demande normale. Le forcer le ferme tout de suite : ce qui n'est pas enregistré est perdu.", comment: "Message de confirmation de la rubrique Mémoire")
@@ -292,8 +292,8 @@ struct VueMémoire: View {
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     Text(l.complet
-                         ? String(localized: "\(l.nom) est fermé : \(Octets.lisible(Int(clamping: l.octets))) rendus à ton Mac.", comment: "Message après une fermeture dans la rubrique Mémoire")
-                         : String(localized: "\(l.nom) tourne encore en partie : \(Octets.lisible(Int(clamping: l.octets))) rendus jusqu'ici.", comment: "Message après une fermeture partielle dans la rubrique Mémoire"))
+                         ? String(localized: "\(l.nom) est fermé : \(Octets.mémoire(Int(clamping: l.octets))) rendus à ton Mac.", comment: "Message après une fermeture dans la rubrique Mémoire")
+                         : String(localized: "\(l.nom) tourne encore en partie : \(Octets.mémoire(Int(clamping: l.octets))) rendus jusqu'ici.", comment: "Message après une fermeture partielle dans la rubrique Mémoire"))
                         .font(.callout.weight(.medium))
                     Spacer()
                 }
@@ -317,7 +317,7 @@ struct VueMémoire: View {
                         toutAfficher = true
                     } label: {
                         HStack {
-                            Text("\(reste.count) autres, \(Octets.lisible(Int(clamping: reste.reduce(0) { $0 + $1.octets }))) en tout")
+                            Text("\(reste.count) autres, \(Octets.mémoire(Int(clamping: reste.reduce(0) { $0 + $1.octets }))) en tout")
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Text("Tout afficher").foregroundStyle(Color.accentColor)
@@ -370,22 +370,22 @@ private struct ÉtatDeLaMémoire: View {
     }
 
     private var phrase: String {
-        let utilisé = Octets.lisible(Int(clamping: utilisée))
-        let total = Octets.lisible(Int(clamping: composition.total))
-        let disponible = Octets.lisible(Int(clamping: composition.libre + composition.cache))
+        let utilisé = Octets.mémoire(Int(clamping: utilisée))
+        let total = Octets.mémoire(Int(clamping: composition.total))
+        let disponible = Octets.mémoire(Int(clamping: composition.libre + composition.cache))
         let base = String(localized: "Les programmes, le système et la mémoire compressée occupent \(utilisé) sur \(total) ; \(disponible) sont disponibles tout de suite, libres ou en cache.", comment: "Phrase de la rubrique Mémoire")
         switch pression {
         case 1:
             if let swap, swap > 0 {
-                return base + " " + String(localized: "Elle suffit en ce moment, mais \(Octets.lisible(Int(clamping: swap))) ont débordé sur le disque plus tôt et y sont encore.", comment: "Phrase de la rubrique Mémoire, pression normale avec swap")
+                return base + " " + String(localized: "Elle suffit en ce moment, mais \(Octets.mémoire(Int(clamping: swap))) ont débordé sur le disque plus tôt et y sont encore.", comment: "Phrase de la rubrique Mémoire, pression normale avec swap")
             }
             return base + " " + String(localized: "macOS n'a pas besoin d'en libérer.", comment: "Phrase de la rubrique Mémoire, pression normale")
         case 2, 4:
             let disque = (swap ?? 0) > 0
-                ? " " + String(localized: "\(Octets.lisible(Int(clamping: swap ?? 0))) débordent sur le disque, bien plus lent.", comment: "Phrase de la rubrique Mémoire, swap")
+                ? " " + String(localized: "\(Octets.mémoire(Int(clamping: swap ?? 0))) débordent sur le disque, bien plus lent.", comment: "Phrase de la rubrique Mémoire, swap")
                 : ""
             return base + " " + String(localized: "macOS comprime ce qu'il peut pour faire de la place.", comment: "Phrase de la rubrique Mémoire, pression tendue") + disque
-                + " " + String(localized: "Fermer ce qui est en haut de la liste ci dessous est ce qui aide vraiment.", comment: "Phrase de la rubrique Mémoire, pression tendue")
+                + " " + String(localized: "Fermer ce qui est en haut de la liste ci-dessous est ce qui aide vraiment.", comment: "Phrase de la rubrique Mémoire, pression tendue")
         default: return base
         }
     }
@@ -449,7 +449,7 @@ private struct BarreDeComposition: View {
               explication: String(localized: "Serrée par macOS pour faire de la place. Beaucoup veut dire qu'il en manque.", comment: "Explication d'une part de la mémoire"),
               octets: composition.compressée, couleur: .orange),
          Part(id: "système", titre: String(localized: "Système", comment: "Part de la mémoire"),
-              explication: String(localized: "Réservée à macOS lui même, elle ne bouge pas.", comment: "Explication d'une part de la mémoire"),
+              explication: String(localized: "Réservée à macOS lui-même, elle ne bouge pas.", comment: "Explication d'une part de la mémoire"),
               octets: composition.système, couleur: .gray),
          Part(id: "cache", titre: String(localized: "Fichiers en cache", comment: "Part de la mémoire"),
               explication: String(localized: "Des copies pour aller plus vite, rendues dès qu'il faut. Pas un problème.", comment: "Explication d'une part de la mémoire"),
@@ -466,7 +466,7 @@ private struct BarreDeComposition: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Où est passée la mémoire").font(.headline)
                 Spacer()
-                Text("\(Octets.lisible(Int(clamping: composition.total))) dans ce Mac").font(.callout).foregroundStyle(.secondary)
+                Text("\(Octets.mémoire(Int(clamping: composition.total))) dans ce Mac").font(.callout).foregroundStyle(.secondary)
             }
             // 16 points de haut : assez pour qu'une part de 2 % reste visible sur 900 points.
             GeometryReader { g in
@@ -489,7 +489,7 @@ private struct BarreDeComposition: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text(p.titre).font(.callout.weight(.medium))
-                                Text(Octets.lisible(Int(clamping: p.octets))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                                Text(Octets.mémoire(Int(clamping: p.octets))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                             }
                             Text(p.explication).font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -503,7 +503,7 @@ private struct BarreDeComposition: View {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "externaldrive.fill.badge.exclamationmark")
                         .foregroundStyle(.orange)
-                    Text("**\(Octets.lisible(Int(clamping: swap))) écrits sur le disque** (le « swap »). Quand la mémoire ne suffit plus, macOS y range ce qui ne tient pas, et le disque est des centaines de fois plus lent. Redémarrer le Mac le vide.")
+                    Text("**\(Octets.mémoire(Int(clamping: swap))) écrits sur le disque** (le « swap »). Quand la mémoire ne suffit plus, macOS y range ce qui ne tient pas, et le disque est des centaines de fois plus lent. Redémarrer le Mac le vide.")
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -532,7 +532,7 @@ private struct ParFamille: View {
                         Circle().fill(f.couleur).frame(width: 8, height: 8)
                         Text(f.titre).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     }
-                    Text(Octets.lisible(Int(clamping: totaux[f] ?? 0)))
+                    Text(Octets.mémoire(Int(clamping: totaux[f] ?? 0)))
                         .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
                 }
                 .padding(12)
@@ -611,7 +611,7 @@ private struct LigneMémoire: View {
         return i
     }
 
-    private var valeur: String { Octets.lisible(Int(clamping: groupe.octets)) }
+    private var valeur: String { Octets.mémoire(Int(clamping: groupe.octets)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -660,7 +660,7 @@ private struct LigneMémoire: View {
                             Text(m.nom).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
                             Text("pid \(m.pid)").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
                             Spacer()
-                            Text(m.approximatif ? String(localized: "environ \(Octets.lisible(Int(clamping: m.octets)))", comment: "Mémoire approximative d'un processus") : Octets.lisible(Int(clamping: m.octets)))
+                            Text(m.approximatif ? String(localized: "environ \(Octets.mémoire(Int(clamping: m.octets)))", comment: "Mémoire approximative d'un processus") : Octets.mémoire(Int(clamping: m.octets)))
                                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     }

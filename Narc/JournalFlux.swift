@@ -3,13 +3,18 @@
 //
 //  Décision du 9 septembre 2026, modification de D26 : le message « voici un flux » ne passe
 //  pas par XPC mais par un fichier. La racine écrit, l'utilisateur lit, jamais l'inverse.
-//  Le dossier et les fichiers appartiennent à root et sont lisibles par tous : ce que l'app
-//  lit est donc ce que la racine a écrit, et rien d'autre ne peut y écrire sans la racine.
+//  Le dossier et les fichiers appartiennent à root : ce que l'app lit est donc ce que la racine a
+//  écrit, et rien d'autre ne peut y écrire sans la racine. Lisibles par le compte assis devant le
+//  Mac, et par lui seul, depuis la version 24 : voir `réserve`.
 //
 //  Ce fichier ne lit rien, ne décode rien, n'accepte rien. Il ajoute des lignes.
 
 import Foundation
 import os
+
+/// L'identité d'un compte telle qu'une ACL la veut. Dans membership.h, que le module Darwin de Swift n'expose pas ; elle est dans
+/// libSystem, déjà chargée.
+@_silgen_name("mbr_uid_to_uuid") nonisolated private func mbr_uid_to_uuid(_ uid: uid_t, _ uuid: UnsafeMutablePointer<UInt8>) -> Int32
 
 nonisolated final class JournalFlux: @unchecked Sendable {
 
@@ -121,7 +126,59 @@ nonisolated final class JournalFlux: @unchecked Sendable {
             String(entrants),
             String(sortants)
         ].joined(separator: "\t") + "\n"
-        file.async { [self] in écris(ligne, jour: Self.formatJour.string(from: Date(timeIntervalSince1970: horodatage))) }
+        file.async { [self] in écris(ligne, jour: jour(horodatage)) }
+    }
+
+    /// Le jour d'une ligne. Mettre une date en forme coûte plus que d'écrire la ligne, et il y en a cinquante par seconde un
+    /// jour de torrent : le nom du jour est gardé 60 s, ou jusqu'à minuit. 60 s et pas la journée : un fuseau qui change.
+    private var jourConnu = "", jourValable: ClosedRange<Double> = 0...0
+    private func jour(_ t: Double) -> String {
+        if jourValable.contains(t) { return jourConnu }
+        let d = Date(timeIntervalSince1970: t)
+        let matin = Calendar.current.startOfDay(for: d)
+        let minuit = Calendar.current.date(byAdding: .day, value: 1, to: matin)?.timeIntervalSince1970 ?? t
+        jourConnu = Self.formatJour.string(from: d)
+        // 5 s en arrière : deux lignes déposées presque ensemble n'arrivent pas toujours dans l'ordre.
+        jourValable = max(matin.timeIntervalSince1970, t - 5)...max(t, min(t + 60, minuit - 0.001))
+        réserve()
+        return jourConnu
+    }
+
+    /// QUI PEUT LIRE À QUI CE MAC PARLE : le compte assis devant, personne d'autre. Jusqu'à la version 23 ces fichiers étaient
+    /// lisibles par tous les comptes du Mac, et ils disent chaque machine contactée, donc chaque site. Le compte ouvert se lit
+    /// au propriétaire de /dev/console (0 à l'écran de connexion). Il reçoit une autorisation de lecture à son nom (ACL), PUIS
+    /// seulement les autres la perdent : si l'autorisation échoue, le fichier reste comme avant plutôt que de rendre Vigyl aveugle.
+    /// Rejoué toutes les 60 s au plus : une session peut changer de compte, et chacun garde la lecture de ce qu'il a vu.
+    private var comptesAutorisés: [String: Set<uid_t>] = [:]
+    private func réserve() {
+        var s = stat()
+        guard stat("/dev/console", &s) == 0, s.st_uid >= 500 else { return }   // 500 : le premier compte d'une personne sur macOS
+        let noms = ((try? FileManager.default.contentsOfDirectory(atPath: Self.dossier)) ?? []).filter { $0.hasSuffix(".tsv") }
+        comptesAutorisés = comptesAutorisés.filter { noms.contains($0.key) }
+        for nom in noms where comptesAutorisés[nom]?.contains(s.st_uid) != true {
+            let chemin = "\(Self.dossier)/\(nom)"
+            guard Self.autorise(s.st_uid, chemin) else {
+                Self.journal.error("lecture de \(nom, privacy: .public) non réservée, errno \(errno, privacy: .public)")
+                continue
+            }
+            chmod(chemin, 0o600)
+            comptesAutorisés[nom, default: []].insert(s.st_uid)
+        }
+    }
+
+    /// Ajoute la lecture pour un compte, sans retirer celles qui y sont. Vrai seulement si le système l'a acceptée.
+    static func autorise(_ uid: uid_t, _ chemin: String) -> Bool {
+        var qui = uuid_t(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        guard withUnsafeMutablePointer(to: &qui, { p in p.withMemoryRebound(to: UInt8.self, capacity: 16) { mbr_uid_to_uuid(uid, $0) } }) == 0 else { return false }
+        var acl: acl_t? = acl_get_file(chemin, ACL_TYPE_EXTENDED) ?? acl_init(1)
+        defer { if let acl { acl_free(UnsafeMutableRawPointer(acl)) } }
+        var entrée: acl_entry_t?, droits: acl_permset_t?
+        guard acl != nil, acl_create_entry(&acl, &entrée) == 0, let entrée,
+              acl_set_tag_type(entrée, ACL_EXTENDED_ALLOW) == 0,
+              withUnsafePointer(to: &qui, { acl_set_qualifier(entrée, $0) }) == 0,
+              acl_get_permset(entrée, &droits) == 0, let droits,
+              acl_add_perm(droits, ACL_READ_DATA) == 0, acl_set_permset(entrée, droits) == 0, let acl else { return false }
+        return acl_set_file(chemin, ACL_TYPE_EXTENDED, acl) == 0
     }
 
     private static func propre(_ s: String) -> String {
@@ -143,8 +200,8 @@ nonisolated final class JournalFlux: @unchecked Sendable {
 
     private func ouvre(_ jour: String) {
         if descripteur >= 0 { close(descripteur); descripteur = -1 }
-        // 0o755 sur le dossier, 0o644 sur le fichier : la racine écrit, tout le monde lit,
-        // personne d'autre n'écrit. C'est la propriété qui rend ce canal digne de confiance.
+        // 0o755 sur le dossier, 0o644 sur un fichier qui naît : la racine écrit, personne d'autre n'écrit. C'est la
+        // propriété qui rend ce canal digne de confiance. La lecture est réservée juste après, voir `réserve`.
         do {
             try FileManager.default.createDirectory(atPath: Self.dossier, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o755])
@@ -161,6 +218,7 @@ nonisolated final class JournalFlux: @unchecked Sendable {
         jourOuvert = jour
         Self.journal.notice("flux écrits dans \(chemin, privacy: .public)")
         purge(avant: jour)
+        réserve()
     }
 
     /// Supprime les fichiers plus vieux que `joursConservés`. Comparaison de noms : un nom

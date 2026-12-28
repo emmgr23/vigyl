@@ -147,20 +147,96 @@ import Foundation
         return MagasinConnexions(racine: racine)
     }
 
+    /// Une semaine de disque : une courbe qui descend, et ce qui l'a fait descendre.
+    static var journal: (points: [PointDuDisque], écritures: [ÉcritureDuDisque]) {
+        let m = Date(), h = NSHomeDirectory(), go = Double(1 << 30)
+        let libres: [Double] = [196, 195, 194, 194, 188, 187, 187, 186, 171, 170, 169, 172, 171, 171, 170, 169, 151, 150, 149, 148, 147, 147, 139, 138, 136, 135, 134, 133.18]
+        let points = libres.enumerated().map { i, g in PointDuDisque(date: m.addingTimeInterval(-Double(libres.count - 1 - i) * 21_600), libre: Int64(g * go)) }
+        func e(_ lieu: String, _ heures: Double, _ durée: Double, _ g: Double, _ nouveaux: [LieuxDuDisque.Nouveau] = []) -> ÉcritureDuDisque {
+            ÉcritureDuDisque(lieu: lieu, début: m.addingTimeInterval(-heures * 3_600 - durée * 60), fin: m.addingTimeInterval(-heures * 3_600), octets: Int64(g * go), nouveaux: nouveaux, origine: .vue)
+        }
+        return (points, [
+            e(h + "/Library/Developer/Xcode/DerivedData/Weather-aaaaaaaaaaaaaaaaaaaaaaaaaaaa", 1, 70, 3.2),
+            e(h + "/Movies/Holiday", 3, 12, 8.4, [.init(chemin: h + "/Movies/Holiday/Beach.mov", octets: UInt64(8.4 * go))]),
+            e(LieuxDuDisque.swap, 5, 5, 4),
+            e(h + "/Downloads", 25, 4, 5.1, [.init(chemin: h + "/Downloads/Old Installer.dmg", octets: UInt64(5.1 * go))]),
+            e(h + "/Library/Developer/Xcode/iOS DeviceSupport/iPhone18,2 27.3.1 (24C101)", 27, 9, 6.96),
+            e("/Applications/Photo Editor.app", 50, 4, 2.3),
+        ])
+    }
+
+    static let disque = DisqueMénage(chemin: "/", nom: "Macintosh HD", interne: true, total: 994_662_584_320, libre: 143_000_000_000)
+
+    /// Des apps d'Apple, présentes sur tous les Mac, avec des tailles et des dates d'exemple.
+    static var apps: [AppInstallée] {
+        [("GarageBand", 1_190, 412), ("iMovie", 2_860, 366), ("Pages", 545, 97), ("Music", 118, 21), ("Podcasts", 64, 9), ("Safari", 14, 1)].map { nom, mo, jours in
+            AppInstallée(id: (["Music", "Podcasts"].contains(nom) ? "/System" : "") + "/Applications/\(nom).app", nom: nom, identifiant: "com.example." + nom.lowercased(), octets: UInt64(mo) * 1_048_576,
+                         ouverte: Date().addingTimeInterval(-Double(jours) * 86_400))
+        }
+    }
+
+    /// Les icônes rangées sous l'œil, sur les captures : des apps présentes sur tous les Mac.
+    static let accessoires: [Accessoire] = [
+        .init(id: "case", nom: "AirPods Pro Case", genre: .boîtier, pourCent: 75, enCharge: false, vu: Date()),
+        .init(id: "left", nom: "AirPods Pro", genre: .écouteurs, côté: .gauche, pourCent: 84, enCharge: true, vu: Date()),
+        .init(id: "right", nom: "AirPods Pro", genre: .écouteurs, côté: .droite, pourCent: 52, enCharge: false, vu: Date()),
+        .init(id: "mouse", nom: "Wireless Mouse", genre: .souris, pourCent: 18, enCharge: false, vu: Date()),
+        .init(id: "phone", nom: "iPhone", genre: .iphone, pourCent: 63, enCharge: false, vu: Date()),
+        .init(id: "watch", nom: "Apple Watch", genre: .montre, pourCent: 47, enCharge: false, vu: Date()),
+        .init(id: "tablet", nom: "iPad", genre: .ipad, pourCent: 91, enCharge: true, vu: Date()),
+        .init(id: "pad", nom: "Game Controller", genre: .manette, pourCent: 40, enCharge: false, vu: Date().addingTimeInterval(-3 * 86_400)),
+    ]
+
+    static var icônesRangées: [IcônesDeLaBarre.Ligne] {
+        ["Music", "Notes", "Calendar", "Reminders", "Weather", "Podcasts"].map { .init(id: "com.example." + $0.lowercased(), nom: $0, chemin: "/System/Applications/\($0).app", ouverte: true, choix: .masquée) }
+            + [.init(id: ListeDeLaBarre.indicateur, nom: "An app is controlling this Mac", chemin: "", ouverte: true, choix: .masquée, système: true)]
+    }
+
     static let nettoyage: [ÉlémentANettoyer] = {
-        let j = Date().addingTimeInterval(-140 * 86_400)
-        func e(_ c: ÉlémentANettoyer.Catégorie, _ titre: String, _ raison: String, _ chemin: String, _ mo: Double, _ coché: Bool) -> ÉlémentANettoyer {
-            ÉlémentANettoyer(catégorie: c, titre: titre, raison: raison, chemins: [CheminMesuré(chemin: NSHomeDirectory() + chemin, octets: UInt64(mo * 1_000_000))],
-                             dernièreÉcriture: j, cochéDAvance: coché)
+        func e(_ c: ÉlémentANettoyer.Catégorie, _ titre: String, _ avis: AvisDeNettoyage, _ jours: Double, _ raison: String, _ chemin: String, _ mo: Double, _ coché: Bool = false, bloqué: String? = nil) -> ÉlémentANettoyer {
+            ÉlémentANettoyer(catégorie: c, titre: titre, raison: raison, chemins: [CheminMesuré(chemin: NSHomeDirectory() + chemin, octets: UInt64(mo * 1_048_576))],
+                             dernièreÉcriture: Date().addingTimeInterval(-jours * 86_400), cochéDAvance: coché, bloqué: bloqué, avis: avis, repère: c.àEmm ? .ouverture : .écriture)
         }
         return [
-            e(.restes, "Free Converter", "The app is gone, nothing written for 140 days.", "/Library/Caches/com.example.freeconverter", 412, true),
-            e(.restes, "Old Player", "The app is gone, but this folder may hold your data.", "/Library/Application Support/Old Player", 186, false),
-            e(.caches, "Music", "A cache, the app rebuilds it when it needs it.", "/Library/Caches/com.apple.Music", 1_340, true),
-            e(.caches, "Safari", "A cache, the app rebuilds it when it needs it.", "/Library/Caches/com.apple.Safari", 905, true),
-            e(.développeur, "Xcode builds", "Xcode builds them again at the next compilation.", "/Library/Developer/Xcode/DerivedData", 18_600, true),
-            e(.installateurs, "Player-3.2.dmg", "An installer you have not opened for 140 days.", "/Downloads/Player-3.2.dmg", 268, false),
+            e(.restes, "Free Converter", .effaçable, 140, "The app is no longer on this Mac. Settings and caches, no document.", "/Library/Caches/com.example.freeconverter", 412, true),
+            e(.sansApp, "Old Player", .àRegarder, 212, "No app or tool of this name on this Mac. There are 14 documents in it, including Holiday.mp3.", "/Library/Application Support/Old Player", 1_860),
+            e(.sansApp, "Pixel Studio", .effaçable, 305, "No app or tool of this name on this Mac. No document and no database in it.", "/Library/Application Support/Pixel Studio", 640),
+            e(.caches, "Music", .seRefait, 1, "The app rebuilds it, a little slower at the next launch.", "/Library/Caches/com.apple.Music", 1_340, true),
+            e(.caches, "Safari", .pasMaintenant, 0, "The app is open: quit it, then scan again.", "/Library/Caches/com.apple.Safari", 905, bloqué: "Open"),
+            e(.projets, "node_modules of Old Website", .seRefait, 410, "Downloaded packages, not your code. “npm install” puts them back, with internet.", "/Projects/Old Website/node_modules", 890),
+            e(.gros, "Holiday 2024.mov", .àRegarder, 385, "Video", "/Movies/Holiday 2024.mov", 18_400),
+            e(.gros, "Old Mac backup.dmg", .àRegarder, 612, "Disk image", "/Documents/Old Mac backup.dmg", 9_200),
+            e(.doublons, "Holiday 2024 copy.mov", .àRegarder, 380, "The same file, byte for byte, is also here: ~/Movies/Holiday 2024.mov.", "/Desktop/Holiday 2024 copy.mov", 18_400),
+            e(.simulateurs, "iPhone 17 Pro, iOS 27.0", .effaçable, 62, "Not needed: its system is no longer installed in Xcode, it can no longer start.", "/Library/Developer/CoreSimulator/Devices/A", 4_310),
+            e(.simulateurs, "iPad Air 11-inch (M4), iOS 27.0", .effaçable, 70, "Not needed: its system is no longer installed in Xcode, it can no longer start.", "/Library/Developer/CoreSimulator/Devices/B", 3_050),
+            e(.simulateurs, "iPhone 18 Pro, iOS 27.2", .àRegarder, 2, "It can still start. It keeps the apps you installed in it and their test data. Xcode can create an empty one again.", "/Library/Developer/CoreSimulator/Devices/C", 2_140),
+            e(.compilations, "Old Game build", .effaçable, 260, "The project is no longer in its place on this Mac: what Xcode compiled from it is of no use.", "/Library/Developer/Xcode/DerivedData", 6_300, true),
         ]
     }()
+}
+
+/// Les retours des captures : personne n'a écrit ça.
+extension MacFictif {
+    static func retours() {
+        let m = Date(), h: (Double) -> Date = { m.addingTimeInterval(-3_600 * $0) }
+        func s(_ n: Int, _ titre: String, _ é: ÉtatDeSignalement, _ v: String, _ fil: [MessageDeSignalement], deMoi: Bool) -> Signalement {
+            Signalement(id: "r\(n)", titre: titre, état: é, version: v, appareil: "Mac16,1, macOS 27.2.0, Vigyl 1.0 (1), en", auteur: deMoi ? "Lynx42" : "Otter17", fil: fil, lignes: 1_834, alertes: 2,
+                        dernierDuDev: fil.last?.dev == true, dernier: fil.last?.date ?? m, connu: "", genres: ["image"], vues: [:], deMoi: deMoi)
+        }
+        let a = [MessageDeSignalement(dev: false, texte: "The network page stays empty after I wake my Mac. It comes back if I quit and reopen Vigyl.", date: h(26), log: 0, pièces: [0]),
+                 MessageDeSignalement(dev: true, texte: "Thank you, I can see it in the log: the filter stops answering after sleep. I have a fix.", date: h(20)),
+                 MessageDeSignalement(dev: true, texte: "", date: h(3), état: "corrige", version: "1.1")]
+        let b = [MessageDeSignalement(dev: false, texte: "The battery widget shows my old headphones.", date: h(50), log: 0)]
+        func l(_ moi: Bool) -> [Signalement] { [s(1, "The network page stays empty after I wake my Mac", .corrigé, "1.1", a, deMoi: moi), s(2, "The battery widget shows my old headphones", .ouvert, "", b, deMoi: moi)] }
+        Signalements.partagé.montreLeMacFictif(miens: l(true), reçus: l(false), connus: SemisDesRetours.problèmes.enumerated().map { i, p in ProblèmeConnu(id: "k\(i)", titre: p.titre, texte: p.texte, état: p.état, version: p.version, date: h(Double(i) * 40 + 70)) }, moiAussi: ["k1": 12])
+        func d(_ n: Int, _ t: String, _ v: Int, _ c: Int, votée: Bool = false, réponse: String = "", pin: Int = 0) -> Demande {
+            var x = Demande(id: "d\(n)", titre: t, détail: n == 1 ? "I would like to know which app used the battery the most since this morning, not only right now." : "", auteur: "Heron28", créateur: "x\(n)", date: h(Double(n) * 30))
+            x.voix = v; x.commentaires = c; x.votée = votée; x.réponse = réponse; x.épinglée = pin; return x
+        }
+        Demandes.partagé.montreLeMacFictif([d(1, "Show which app used the battery today", 48, 2, votée: true, réponse: "Good idea. I am measuring what it costs before promising it."), d(2, "A weekly summary of what changed", 31, 0), d(3, "Export the alerts as a PDF", 12, 0), d(4, "A widget for the fans", 9, 0)] + SemisDesRetours.idées.enumerated().map { i, x in
+            var y = d(10 + i, x.titre, max(0, 27 - i * 4), 0); y.détail = x.détail; y.statut = x.statut; y.réponse = x.réponse; y.version = x.version; y.officielle = true; return y
+        },
+                                           ["d1": [CommentaireDeDemande(id: "c1", demande: "d1", texte: "Yes, please. My battery drops at night.", auteur: "Wren63", créateur: "y", date: h(8)), CommentaireDeDemande(id: "c2", demande: "d1", texte: "Same here.", auteur: "Tern19", créateur: "z", date: h(2))]], vues: [:])
+    }
 }
 #endif

@@ -17,31 +17,34 @@ enum Rubrique: String, CaseIterable, Identifiable {
     /// dans la même fenêtre.** Les noms ci dessous viennent des sous-titres qui existaient déjà et
     /// qui étaient justes : ils ne sont pas inventés, ils sont ramenés en surface.
     case ensemble, posture, narc, shield, arrivées, surface, applications, processus, performance, ménage, analyse,
-         historique, intégrité, bancs, connexions, bases, log, réglages, avancé, crypto, widgets
+         historique, intégrité, bancs, connexions, bases, log, réglages, sécurité, crypto, widgets, développeur, retours
 
-    static let barre: [Rubrique] = [.ensemble, .bases, .crypto, .narc, .performance, .ménage, .widgets, .historique, .avancé, .réglages]
+    @MainActor static var barre: [Rubrique] {
+        [.ensemble, .bases, .crypto, .narc, .sécurité, .performance, .ménage, .widgets, .historique, .retours, .réglages]
+            + (Développeur.partagé.visible ? [.développeur] : [])
+    }
 
-    /// Les rubriques rangées dans Avancé, par groupe, dans l'ordre de la page.
-    static let avancéesSécurité: [Rubrique] = [.posture, .shield, .surface, .arrivées, .applications, .analyse]
-    static let avancéesOutils: [Rubrique] = [.processus, .connexions, .intégrité, .bancs, .log]
-    static var avancées: [Rubrique] { avancéesSécurité + avancéesOutils }
+    /// Les quatre pages de Sécurité, dans l'ordre de leurs tuiles.
+    static let pagesDeSécurité: [Rubrique] = [.posture, .shield, .surface, .applications]
+    /// Les rubriques rangées dans Développeur.
+    static let développement: [Rubrique] = [.bancs]
+    /// La page qui contient cette rubrique ; nil pour celles de la barre.
+    var parent: Rubrique? {
+        switch self {
+        case .posture, .shield, .surface, .applications: .sécurité
+        case .arrivées, .analyse: .bases
+        case .processus: .performance
+        case .intégrité: .historique
+        case .connexions, .log: .réglages
+        case .bancs: .développeur
+        default: nil
+        }
+    }
 
-    /// À quoi sert la rubrique, en une phrase, pour la tuile de la page Avancé.
+    /// À quoi sert la rubrique, en une phrase, pour la tuile de la page Développeur.
     var àQuoiÇaSert: String {
         switch self {
-        case .posture: String(localized: "Les protections intégrées à macOS : chiffrement, Gatekeeper, pare feu, mises à jour.", comment: "Tuile de la page Avancé")
-        case .shield: String(localized: "Ce qui se relance tout seul à chaque démarrage du Mac.", comment: "Tuile de la page Avancé")
-        case .surface: String(localized: "Les fichiers que ton Mac ou tes outils exécutent sans te demander.", comment: "Tuile de la page Avancé")
-        case .arrivées: String(localized: "Tout ce qui est entré sur ton Mac par le réseau, avec l'app qui l'a apporté.", comment: "Tuile de la page Avancé")
-        case .applications: String(localized: "Les applications installées, leur signature et leur identité.", comment: "Tuile de la page Avancé")
-        case .analyse: String(localized: "Les règles d'Apple contre les logiciels malveillants, et ce qu'elles ont reconnu.", comment: "Tuile de la page Avancé")
-        case .processus: String(localized: "Chaque programme qui tourne, sa lignée et ce qu'il consomme.", comment: "Tuile de la page Avancé")
-        case .ménage: String(localized: "Ce qui prend de la place sur le disque.", comment: "Tuile de la page Avancé")
-        case .widgets: String(localized: "Ce que Vigyl met dans ta barre de menus.", comment: "Tuile de la page Avancé")
-        case .connexions: String(localized: "Les modèles d'IA branchés à l'assistant.", comment: "Tuile de la page Avancé")
-        case .intégrité: String(localized: "La preuve que le journal de Vigyl n'a pas été modifié.", comment: "Tuile de la page Avancé")
-        case .bancs: String(localized: "Les mesures qui vérifient que chaque capteur dit vrai.", comment: "Tuile de la page Avancé")
-        case .log: String(localized: "Tout ce que Vigyl fait, ligne par ligne, pour rapporter un défaut.", comment: "Tuile de la page Avancé")
+        case .bancs: String(localized: "Les mesures qui vérifient que chaque capteur dit vrai.", comment: "Tuile de la page Développeur")
         default: ""
         }
     }
@@ -56,10 +59,10 @@ enum Rubrique: String, CaseIterable, Identifiable {
         switch self {
         case .ensemble: .ensemble
         // Depuis D103, la famille ne sert plus qu'aux traits de la barre courte : les quatre
-        // questions au milieu, Avancé et Réglages à droite.
-        case .bases, .crypto, .narc, .performance, .ménage, .widgets, .historique: .capteur
+        // questions au milieu, Réglages à droite.
+        case .bases, .crypto, .narc, .sécurité, .performance, .ménage, .widgets, .historique: .capteur
         case .posture, .processus, .surface, .shield, .arrivées, .analyse, .applications,
-             .intégrité, .connexions, .réglages, .log, .bancs, .avancé: .outil
+             .intégrité, .connexions, .réglages, .log, .bancs, .développeur, .retours: .outil
         }
     }
     var id: String { rawValue }
@@ -78,21 +81,24 @@ enum Rubrique: String, CaseIterable, Identifiable {
         // « Surface d'exécution » était le terme exact et illisible. Le sous-titre disait
         // « Ce qu'un outil exécute sans te demander ».
         case .surface: String(localized: "Exécution auto", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
-        case .applications: String(localized: "Applications", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
+        // Le titre disait « Applications », la page ne montre que celles qui partagent un identifiant.
+        case .applications: String(localized: "Identités des apps", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .processus: String(localized: "Programmes", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .performance: String(localized: "Performance", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         // Ajoutée le 30 septembre 2026 : ce qui prend de la place sur le disque.
         case .ménage: String(localized: "Ménage", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
-        case .widgets: String(localized: "Widgets", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
+        case .widgets: String(localized: "Barre de menus", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         // « Analyse » ne disait pas ce qui est analysé, ni par quoi.
         case .analyse: String(localized: "Règles d'Apple", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
-        case .historique: String(localized: "Journal de bord", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
+        case .historique: String(localized: "Alertes", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .intégrité: String(localized: "Chaîne", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .bancs: String(localized: "Mesures", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .connexions: String(localized: "Modèles IA", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
-        case .bases: String(localized: "Fichiers", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
-        case .avancé: String(localized: "Avancé", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
-        case .crypto: String(localized: "Crypto", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
+        case .bases: String(localized: "Analyse virus", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
+        case .sécurité: String(localized: "Sécurité", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
+        case .crypto: String(localized: "Garde crypto", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
+        case .développeur: String(localized: "Développeur", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
+        case .retours: String(localized: "Retours", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .log: String(localized: "Traces", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .réglages: String(localized: "Réglages", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         }
@@ -118,17 +124,19 @@ enum Rubrique: String, CaseIterable, Identifiable {
         case .ménage: "internaldrive"
         case .widgets: "menubar.rectangle"
         case .analyse: "doc.viewfinder"
-        case .historique: "clock.arrow.circlepath"
+        case .historique: "bell"
         case .intégrité: "link"
         case .bancs: "ruler"
         // Des étincelles : c'est le signe de l'IA partout ailleurs dans l'app, y compris sur le
         // bouton du panneau. L'ancien graphe de points ne disait ni IA ni connexion.
         case .connexions: "sparkles"
         case .bases: "doc.text.magnifyingglass"
-        // Les outils : tout ce qui sert à creuser, rangé derrière une seule icône (D103).
-        case .avancé: "wrench.and.screwdriver"
+        // Un bouclier vide : ce qui garde la porte, sans la coche qui dirait « tout va bien » (D5).
+        case .sécurité: "shield"
         // Une pièce marquée : le sujet est l'argent, pas un cadenas qui promettrait une protection.
         case .crypto: "bitcoinsign.circle"
+        case .développeur: "hammer"
+        case .retours: "bubble.left.and.exclamationmark.bubble.right"
         case .log: "text.alignleft"
         case .réglages: "gearshape"
         }
@@ -137,11 +145,11 @@ enum Rubrique: String, CaseIterable, Identifiable {
     /// La clé du dictionnaire d'interface qui explique cette rubrique, quand il y en a une.
     var cléExplication: String? {
         switch self {
-        case .posture: "capteur.3"
+        case .posture, .sécurité: "capteur.3"
         case .surface: "capteur.2"
         case .shield: "capteur.4"
         case .narc: "capteur.5"
-        case .arrivées: "capteur.6"
+        case .arrivées, .bases: "capteur.6"
         case .intégrité: "chaîne"
         case .historique: "niveau"
         // AJOUTÉES PAR L'AUDIT DU 19 SEPTEMBRE AU SOIR. Quatre rubriques n'avaient AUCUNE
@@ -161,7 +169,7 @@ enum Rubrique: String, CaseIterable, Identifiable {
         case .log: "rubrique.log"
         case .réglages: "rubrique.réglages"
         // Pas encore d'entrée au dictionnaire d'interface : pas de menu plutôt qu'un menu « inconnu ».
-        case .bases, .avancé, .crypto, .widgets: nil
+        case .crypto, .widgets, .développeur, .retours: nil
         }
     }
 }
@@ -204,11 +212,11 @@ struct FenêtrePrincipale: View {
             // contenu par 10 points de vide et par le changement de rythme, une capsule au dessus
             // d'une grille. Un trait ne séparait rien qui ne l'était pas déjà.
             enTête
-            // Une rubrique d'Avancé ouverte : un retour en un clic, sinon on s'y perd.
-            if Rubrique.avancées.contains(rubrique ?? .ensemble) {
+            // Les Mesures, ouvertes depuis Développeur : un retour en un clic. Les autres pages portent leurs onglets.
+            if let parent = (rubrique ?? .ensemble).parent, parent == .développeur {
                 HStack {
-                    Button { rubrique = .avancé } label: {
-                        Label("Avancé", systemImage: "chevron.left").font(.callout.weight(.medium))
+                    Button { rubrique = parent } label: {
+                        Label(parent.titre, systemImage: "chevron.left").font(.callout.weight(.medium))
                     }
                     .buttonStyle(.borderless)
                     Spacer()
@@ -220,34 +228,30 @@ struct FenêtrePrincipale: View {
             Group {
               if fenêtreVisible {
                 let _ = SurveillantPrincipal.partagé.marque(String(localized: "dessin de la rubrique \((rubrique ?? .ensemble).titre)", comment: "Étiquette d'une pause de l'acteur principal"))
-                switch rubrique ?? .ensemble {
+                // UNE PAGE PAR CASE, toutes ses rubriques ensemble : passer d'un onglet à l'autre ne recrée pas la page.
+                let ici = Binding(get: { rubrique ?? .ensemble }, set: { rubrique = $0 })
+                switch ici.wrappedValue {
                 case .ensemble: VueEnsemble(ouvreRubrique: { rubrique = $0 })
-                case .posture: VuePosture()
-                case .processus: VueProcessus()
-                case .performance: VuePerformance()
+                case .bases, .arrivées, .analyse: VueBasesAntivirus(porte: ici.wrappedValue)
+                case .crypto: VueCrypto()
+                case .narc: VueNarc()
+                case .sécurité, .posture, .shield, .surface, .applications: VueSécurité(rubrique: ici)
+                case .performance, .processus: VuePerformance(rubrique: ici)
                 case .ménage: VueMénage()
                 case .widgets: VueWidgets()
-                case .surface: VueSurface()
-                case .shield: VueShield()
-                case .narc: VueNarc()
-                case .arrivées: VueArrivées()
-                case .analyse: VueAnalyse()
-                case .applications: VueApplications()
-                case .historique: VueJournalDeBord()
-                case .intégrité: VueIntégrité()
-                case .connexions: VueConnexions()
-                case .bases: VueBasesAntivirus()
-                case .crypto: VueCrypto()
-                case .avancé: VueAvancé(ouvreRubrique: { rubrique = $0 })
-                case .réglages: VueRéglages()
-                case .log: VueLog()
-                    case .bancs:
-                    VueBancs()
-            }
+                case .historique, .intégrité: VueJournalDeBord(rubrique: ici)
+                case .réglages, .connexions, .log: PageDesRéglages(rubrique: ici)
+                case .développeur: VueDéveloppeur(ouvreRubrique: { rubrique = $0 })
+                case .bancs: VueBancs()
+                case .retours: VueRetours()
+                }
               } else {
                 Color.clear
               }
         }
+        // LE FOND DE LA FENÊTRE PARTOUT. Les listes et les formulaires posaient leur propre gris (#1E1E1E),
+        // plus clair que la barre (#141518) : une marche se voyait sous l'en tête de Réseau et de Réglages.
+        .scrollContentBackground(.hidden)
         .modifier(FiletExplicable(clé: (rubrique ?? .ensemble).cléExplication))
         }
         // LA MARGE DE SÉCURITÉ DU HAUT EST IGNORÉE, ET C'EST CE QUI REMONTE TOUT.
@@ -275,7 +279,7 @@ struct FenêtrePrincipale: View {
         .onReceive(NotificationCenter.default.publisher(for: .vigylOuvreLAccueil)) { n in
             if n.userInfo?["vérification"] == nil { rubrique = .ensemble }
         }
-        // Le détail d'une vérification demandé par une notification : la rubrique Bases antivirus
+        // Le détail d'une vérification demandé par une notification : la page Analyse virus
         // l'ouvre et l'efface quand elle l'a montré.
         .onChange(of: vigie.vérificationÀMontrer, initial: true) { _, id in
             if id != nil { rubrique = .bases }
@@ -310,12 +314,7 @@ struct FenêtrePrincipale: View {
     /// coïncideraient et les centres non, ce qui se voit sur un rond à côté d'une capsule.
     private var enTête: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                // 78 points : la place des trois boutons de macOS et de leur marge.
-                ÉtatDeLaFenêtre().padding(.leading, 78)
-                Spacer(minLength: 12)
-            }
-            .frame(height: 30)
+            Color.clear.frame(height: 28)
             // LA PILULE AU CENTRE, L'ASSISTANT À SA DROITE, comme avant la refonte : le bouton du log
             // est revenu dans la pilule (voir `BarreDesRubriques`), l'assistant sur la même ligne
             // qu'elle, à la même hauteur. `ZStack` garde la pilule centrée sur la fenêtre entière.
@@ -383,15 +382,8 @@ struct VueEnsemble: View {
     /// où les cartes ne sont alors pas cliquables.
     var ouvreRubrique: ((Rubrique) -> Void)? = nil
 
-    /// Le compte de programmes vivants, relu à part. `Processus.tous(avecArguments: false)` coûte
-    /// 1 ms mesuré sur 1 646 processus le 7 septembre 2026 ; toutes les 2 secondes, c'est 0,05 %
-    /// d'un cœur. Il n'est PAS lu dans le corps de la vue, qui bat à la seconde : une lecture
-    /// système dans un corps de vue se rejoue à chaque redessin, pas à chaque battement.
-    @State private var programmesVivants: Int?
     /// La mémoire de « Ton Mac en ce moment », la même lecture que l'onglet Mémoire, plus lente.
     @State private var mémoire = LectureMémoire()
-    /// La section qu'un clic vient d'appeler, le temps de son cadre vert. Nil le reste du temps.
-    @State private var sectionAppelée: String?
 
     @State private var largeur: CGFloat = 0
 
@@ -425,70 +417,55 @@ struct VueEnsemble: View {
 
     static let cadenceAccueil: TimeInterval = 5
 
+    @State private var capteurs: (entrées: [GrilleDesCapteurs.Entrée], date: Date)?
+
+    private func relève() {
+        let m = vigie.horloge.maintenant()
+        capteurs = (Self.capteursDeLAccueil.map { c in
+            .init(capteur: c, état: vigie.états[c] ?? .aveugle(raison: .pasConstruit), détails: détails(de: c, maintenant: m), ouvre: { ouvre(c) })
+        }, m)
+    }
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: Self.cadenceAccueil)) { _ in
-            let maintenant = vigie.horloge.maintenant()
-            ScrollViewReader { lecteur in
-            ScrollView {
-                // 18 points entre sections au lieu de 24 : à 24, les six sections de cette vue
-                // coûtaient 120 points d'air, soit une section entière de hauteur perdue.
-                // CHAQUE SECTION PREND TOUTE LA LARGEUR, ET C'EST CE QUI SUPPRIME LES TROUS.
-                //
-                // Le besoin qui avait fait naître les deux colonnes (20 septembre : une entrée
-                // d'attention de 1 769 points pour un texte de 820) est tenu AUTREMENT : ce sont
-                // les entrées qui passent sur deux colonnes, dans une grille dont les deux cases
-                // d'une rangée ont la même hauteur.
-                VStack(alignment: .leading, spacing: 18) {
-                    enTêteDAccueil(maintenant: maintenant)
-                    VStack(alignment: .leading, spacing: 8) {
-                        ÉtiquetteDeSection(titre: String(localized: "À traiter", comment: "Section de l'accueil"),
-                                           précision: pointsDAttention.isEmpty
-                                               ? String(localized: "rien de nouveau n'attend ton avis", comment: "Section de l'accueil")
-                                               : String(localized: "ce qui attend ta décision", comment: "Section de l'accueil"))
-                        ceQuiMériteUnRegard
-                    }
-                    .id("attention")
-                    .appelée(sectionAppelée == "attention")
-                    TonMacEnCeMoment(mémoire: mémoire, colonnes: colonnesAttention,
-                                     ouvrePerformance: { ouvreRubrique?(.performance) },
-                                     ouvreMémoire: { vigie.ouvrirLOngletMémoire = true; ouvreRubrique?(.performance) })
-                    bandeDuJour(lecteur: lecteur)
-                    // LES NEUF CAPTEURS EN UNE CARTE DE TROIS COLONNES (19 octobre 2026). Trois rangées de
-                    // cartes de 170 points, dont une portait un seul capteur, deviennent trois rangées
-                    // de lignes de 50 points.
-                    GrilleDesCapteurs(entrées: Self.capteursDeLAccueil.map { c in
-                                          .init(capteur: c, état: vigie.états[c] ?? .aveugle(raison: .pasConstruit),
-                                                détails: détails(de: c, maintenant: maintenant), ouvre: { ouvre(c) })
-                                      },
-                                      // 3 colonnes de 300 points au moins ; sinon une : 9 ne se coupe pas en 2.
-                                      colonnes: largeurUtile >= 900 ? 3 : 1,
-                                      maintenant: maintenant)
-                    .id("capteurs")
-                    .appelée(sectionAppelée == "capteurs")
-                    ceQueVigylNeVoitPas
-                    gelDeLaScène
+        ScrollView {
+            // CHAQUE ÉTAGE SE REDESSINE SEUL (`Étage`) : une alerte nouvelle ne redessine plus les cartes ni les capteurs.
+            VStack(alignment: .leading, spacing: 18) {
+                TimelineView(.periodic(from: .now, by: Self.cadenceAccueil)) { _ in enTêteDAccueil(maintenant: vigie.horloge.maintenant()) }
+                CarteDuDossierApplications()
+                Étage { ceQuiMériteUnRegard }
+                TonMacEnCeMoment(mémoire: mémoire, colonnes: colonnesAttention,
+                                 ouvrePerformance: { ouvreRubrique?(.performance) },
+                                 ouvreMémoire: { vigie.ouvrirLOngletMémoire = true; ouvreRubrique?(.performance) },
+                                 ouvreDisque: { Nettoyage.partagé.partie = .place; ouvreRubrique?(.ménage) },
+                                 ouvreRéseau: { ouvreRubrique?(.narc) })
+                if let capteurs {
+                    // LES NEUF CAPTEURS EN UNE CARTE DE TROIS COLONNES (19 octobre 2026) de 300 points au moins ; sinon une :
+                    // 9 ne se coupe pas en 2.
+                    GrilleDesCapteurs(entrées: capteurs.entrées, colonnes: largeurUtile >= 900 ? 3 : 1, maintenant: capteurs.date)
                 }
-                .padding(24)
+                Étage { ceQueVigylNeVoitPas }
+                Étage { gelDeLaScène }
             }
-            // La mesure est prise sur le ScrollView, pas sur son contenu : la largeur d'une pile
-            // dépend de ce qu'elle contient, et la lire pour décider ce qu'elle contient ferait
-            // osciller la mise en page à chaque redessin.
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeur = $0 }
-            }
+            .padding(24)
         }
-        // La lecture des processus vit ici, hors du corps de la vue, et s'arrête avec elle.
+        // La mesure est prise sur le ScrollView, pas sur son contenu : la largeur d'une pile
+        // dépend de ce qu'elle contient, et la lire pour décider ce qu'elle contient ferait
+        // osciller la mise en page à chaque redessin.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeur = $0 }
+        .onAppear { relève() }
         .task {
-            #if DEBUG
-            if MacFictif.actif { programmesVivants = 612; return }
-            #endif
             while !Task.isCancelled {
-                let n = await Task.detached(priority: .utility) { Processus.tous(avecArguments: false).count }.value
-                guard !Task.isCancelled else { return }
-                programmesVivants = n
-                try? await Task.sleep(for: .seconds(2))
+                do { try await Task.sleep(for: .seconds(Self.cadenceAccueil)) } catch { return }
+                relève()
             }
         }
         .task { await mémoire.boucle(cadence: TonMacEnCeMoment.cadenceMémoire) }
+    }
+
+    /// Une partie de la page qui observe pour elle seule : ce qu'elle lit ne redessine qu'elle.
+    private struct Étage<C: View>: View {
+        @ViewBuilder let contenu: () -> C
+        var body: some View { contenu() }
     }
 
     // MARK: L'accueil (D80)
@@ -548,29 +525,21 @@ struct VueEnsemble: View {
                 boutonDiagnostic(graves: gravesTitres, àDécider: àDécidé,
                                  alerte: !gravesTitres.isEmpty)
             }
-            Text("Vigyl regarde \(actives) choses sur ton Mac.")
-                .font(.system(size: 15)).foregroundStyle(Thème.texteSecondaire)
             HStack(spacing: 8) {
                 Circle()
-                    .fill(dernier.map { maintenant.timeIntervalSince($0) < 10 } == true
-                          ? Color.green : Color.secondary.opacity(0.45))
-                    .frame(width: 8, height: 8)
+                    .fill(dernier.map { maintenant.timeIntervalSince($0) < 10 } == true ? Thème.vert : Thème.texteTertiaire)
+                    .frame(width: 7, height: 7)
+                Text("Vigyl regarde \(actives) choses sur ton Mac.")
                 Text(dernier.map { d in
                     maintenant.timeIntervalSince(d) < 2
                     ? String(localized: "Dernier passage à l'instant.", comment: "Texte de Vigyl")
                     : String(localized: "Dernier passage \(Relatif.texte(d, depuis: maintenant)).", comment: "Texte de Vigyl")
                 } ?? String(localized: "Aucun capteur n'a encore tourné.", comment: "Texte de Vigyl"))
-                    .font(.callout).foregroundStyle(.secondary)
-                // Les programmes vivants, relus toutes les 2 secondes. Ce n'est pas un capteur,
-                // c'est le contexte dans lequel les capteurs travaillent, et c'est ici sa place.
-                if let n = programmesVivants {
-                    Text("·").font(.callout).foregroundStyle(.tertiary)
-                    Text("\(n) programmes vivants, lus sans aucun privilège")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
+                    .foregroundStyle(Thème.texteTertiaire)
             }
+            .font(.system(size: 14)).foregroundStyle(Thème.texteSecondaire)
+            .explicable(.élémentInterface(clé: "accueil.phrase"))
         }
-        .explicable(.élémentInterface(clé: "accueil.phrase"))
     }
 
     /// La date du dernier passage d'un capteur, quel qu'il soit. Elle remplace
@@ -590,7 +559,7 @@ struct VueEnsemble: View {
                       réglages: vigie.réglagesÀRevoir,
                       voir: { p in
                           if p.id == "chaîne" { ouvreRubrique?(.intégrité) }
-                          else if p.id.hasPrefix("crypto.") { ouvreRubrique?(.crypto) }
+                          else if ["crypto.", "extension.", "adresse."].contains(where: p.id.hasPrefix) { ouvreRubrique?(.crypto) }
                           else { ouvre(p.capteur) } },
                       reconnaît: { p in if let id = p.vu { marqueVu(id) } },
                       ouvreJournal: { id in vigie.relevéÀMontrer = id; ouvreRubrique?(.historique) },
@@ -645,11 +614,11 @@ struct VueEnsemble: View {
         }
         if vigie.analysesÀRegarder.count > Self.détailsMaximum {
             l.append(PointDAttention(
-                id: "analyses", titre: String(localized: "\(vigie.analysesÀRegarder.count - Self.détailsMaximum) autres fichiers reconnus par une règle d'Apple", comment: "Alerte de l'accueil, règles d'Apple au delà de trois"),
-                pourquoi: String(localized: "Une règle d'Apple contre les logiciels malveillants a réagi sur chacun d'eux.", comment: "Alerte de l'accueil, règles d'Apple au delà de trois"),
+                id: "analyses", titre: String(localized: "\(vigie.analysesÀRegarder.count - Self.détailsMaximum) autres fichiers reconnus par une règle d'Apple", comment: "Alerte de l'accueil, règles d'Apple au-delà de trois"),
+                pourquoi: String(localized: "Une règle d'Apple contre les logiciels malveillants a réagi sur chacun d'eux.", comment: "Alerte de l'accueil, règles d'Apple au-delà de trois"),
                 identifiant: nil, étiquette: String(localized: "reconnu par Apple", comment: "Étiquette d'une alerte de l'accueil"),
                 grave: true, capteur: .analyse,
-                conseil: String(localized: "Clique pour les voir tous dans Règles d'Apple.", comment: "Conseil d'une alerte de l'accueil, règles d'Apple au delà de trois")))
+                conseil: String(localized: "Clique pour les voir tous dans Analyse virus.", comment: "Conseil d'une alerte de l'accueil, règles d'Apple au-delà de trois")))
         }
         if vigie.versionsNarc.rechargementNécessaire {
             l.append(PointDAttention(
@@ -669,8 +638,32 @@ struct VueEnsemble: View {
                 identifiant: a.chemin,
                 étiquette: String(localized: "portefeuille", comment: "Étiquette d'un point d'attention"),
                 grave: true, capteur: .applications,
-                conseil: String(localized: "Ne l'ouvre pas et ne tape aucune phrase de récupération. Réinstalle la depuis le site officiel de l'éditeur, que tu tapes toi même dans le navigateur.", comment: "Conseil d'un point d'attention, portefeuille"),
-                vu: a.cléDAlerte))
+                conseil: String(localized: "Ne l'ouvre pas et ne tape aucune phrase de récupération. Réinstalle-la depuis le site officiel de l'éditeur, que tu tapes toi-même dans le navigateur.", comment: "Conseil d'un point d'attention, portefeuille"),
+                // Coupée par D106 : seul « Débloquer », dans Crypto, la libère. Un bouton « Vu » ne ferait rien.
+                vu: vigie.blocagesD106[a.cléDAlerte] == nil ? a.cléDAlerte : nil))
+        }
+        // UNE EXTENSION QUI IMITE UN PORTEFEUILLE, UNE ADRESSE REMPLACÉE. L'œil passait au rouge et l'accueil disait
+        // « Rien à traiter » : ces deux alertes n'étaient que dans le panneau de la barre (audit du 27 décembre 2026).
+        for e in (vigie.coffre?.navigateurs ?? []).flatMap(\.extensions) where e.verdict.alarme && !vigie.alertesVues.contains(e.cléDAlerte) {
+            l.append(PointDAttention(
+                id: e.cléDAlerte, titre: String(localized: "\(e.nom) : extension à regarder", comment: "Alerte grave du panneau"),
+                pourquoi: String(localized: "Elle porte le nom d'un portefeuille sans venir de la boutique officielle, ou sans en avoir l'identifiant.", comment: "Point d'attention de l'accueil, extension"),
+                identifiant: "\(e.navigateur) · \(e.identifiant)",
+                étiquette: String(localized: "portefeuille", comment: "Étiquette d'un point d'attention"),
+                grave: true, capteur: .applications,
+                conseil: String(localized: "Ne tape aucune phrase de récupération dedans. Clique « Voir », puis retire la de ton navigateur si ce n'est pas toi qui l'as mise.", comment: "Conseil d'un point d'attention, extension"),
+                vu: e.cléDAlerte))
+        }
+        for r in vigie.remplacementsÀRegarder.prefix(Self.détailsMaximum) {
+            l.append(PointDAttention(
+                id: r.id, titre: String(localized: "Adresse remplacée dans le presse-papiers", comment: "Alerte grave du panneau"),
+                pourquoi: r.vu ? String(localized: "\(r.avant) devenue \(r.après), \(r.délaiMs) ms après ta copie. Ne colle pas.", comment: "Alerte grave du panneau")
+                               : String(localized: "\(r.après) écrite par dessus ta copie en moins de \(r.délaiMs) ms. Ne colle pas.", comment: "Alerte grave du panneau"),
+                identifiant: r.date.formatted(date: .omitted, time: .shortened),
+                étiquette: String(localized: "portefeuille", comment: "Étiquette d'un point d'attention"),
+                grave: true, capteur: .intention,
+                conseil: String(localized: "Un programme de ton Mac remplace les adresses que tu copies. N'envoie rien avant d'avoir trouvé lequel.", comment: "Conseil d'un point d'attention, adresse remplacée"),
+                vu: r.id))
         }
         for c in vigie.copiesÀRegarder.prefix(Self.détailsMaximum) {
             l.append(PointDAttention(
@@ -710,11 +703,11 @@ struct VueEnsemble: View {
         }
         if arrivées.count > Self.détailsMaximum {
             l.append(PointDAttention(
-                id: "arrivées", titre: String(localized: "\(arrivées.count - Self.détailsMaximum) autres programmes téléchargés", comment: "Point d'attention de l'accueil, arrivées au delà de trois"),
-                pourquoi: String(localized: "Des programmes sont arrivés par le réseau et peuvent s'exécuter.", comment: "Point d'attention de l'accueil, arrivées au delà de trois"),
+                id: "arrivées", titre: String(localized: "\(arrivées.count - Self.détailsMaximum) autres programmes téléchargés", comment: "Point d'attention de l'accueil, arrivées au-delà de trois"),
+                pourquoi: String(localized: "Des programmes sont arrivés par le réseau et peuvent s'exécuter.", comment: "Point d'attention de l'accueil, arrivées au-delà de trois"),
                 identifiant: nil, étiquette: String(localized: "téléchargé", comment: "Étiquette d'un point d'attention"),
                 grave: false, capteur: .arrivées,
-                conseil: String(localized: "Clique pour les voir dans Fichiers entrés et dire lesquels viennent de toi.", comment: "Conseil d'un point d'attention de l'accueil, arrivées au delà de trois")))
+                conseil: String(localized: "Clique pour les voir dans Analyse virus et dire lesquels viennent de toi.", comment: "Conseil d'un point d'attention de l'accueil, arrivées au-delà de trois")))
         }
 
 
@@ -803,74 +796,10 @@ struct VueEnsemble: View {
         return l.enumerated().sorted { (rang($0.element), $0.offset) < (rang($1.element), $1.offset) }.map(\.element)
     }
 
-    // MARK: La zone statistique, et chaque nombre est mesuré
-
-    /// LES SIX NOMBRES DE TÊTE, ET AUCUN N'EST INVENTÉ.
-    ///
-    /// PAS UN GRAPHIQUE, ET C'EST LA BONNE FORME. Six nombres sans rapport entre eux, des octets à
-    /// côté d'applications, ne se comparent pas : un graphique à barres demanderait au lecteur de
-    /// comparer des choses qui ne sont pas comparables. Une rangée de tuiles se lit d'un coup.
-    private func appelle(_ section: String, _ lecteur: ScrollViewProxy) {
-        withAnimation(.snappy) { lecteur.scrollTo(section, anchor: .top) }
-        sectionAppelée = section
-        Task {
-            do { try await Task.sleep(for: .seconds(1.6)) }
-            catch { return }   // annulé : la vue est partie, il n'y a plus de cadre à éteindre
-            if sectionAppelée == section { sectionAppelée = nil }
-        }
-    }
-
-    /// AUJOURD'HUI ET LES RÈGLES D'APPLE, EN UNE BANDE (19 octobre 2026, `BandeDuJour`). Les
-    /// quatre tuiles et la carte des règles prenaient deux rangées de 95 et 70 points ; la bande en
-    /// prend une de 62. Chaque nombre vient de la même propriété qu'avant, rien n'est recalculé.
-    private func bandeDuJour(lecteur: ScrollViewProxy) -> some View {
-        let coupés = vigie.coupésAujourdhui
-        let premières = vigie.nombreDePremièresParolesAujourdhui
-        let aveugles = vigie.capteursAveugles
-        let réagi = vigie.analyses.filter(\.aRéagi).count
-        let règles = vigie.règles
-        let cellules: [CelluleDuJour] = [
-            CelluleDuJour(id: "flux", étiquette: String(localized: "Flux réseau", comment: "Texte de Vigyl"),
-                          valeur: Self.compact(vigie.agrégatFlux.fluxTotal),
-                          contexte: String(localized: "reçu \(Self.octets(vigie.agrégatFlux.octetsEntrants)), envoyé \(Self.octets(vigie.agrégatFlux.octetsSortants))", comment: "Texte de Vigyl"),
-                          symbole: "arrow.up.arrow.down", teinte: CapteurID.réseau.teinte, ouvre: { ouvre(.réseau) }),
-            CelluleDuJour(id: "bloquées", étiquette: String(localized: "Bloquées par toi", comment: "Texte de Vigyl"),
-                          valeur: "\(vigie.règlesNarc.applicationsBloquées.count)",
-                          contexte: coupés == 0 ? String(localized: "aucun flux coupé", comment: "Texte de Vigyl") : String(localized: "\(coupés) flux coupés", comment: "Accordé au pluriel par le catalogue"),
-                          symbole: "hand.raised.fill", teinte: .red, ouvre: { ouvre(.réseau) }),
-            CelluleDuJour(id: "premières", étiquette: String(localized: "Premières paroles", comment: "Texte de Vigyl"),
-                          valeur: "\(premières)",
-                          contexte: vigie.jourDeLaLigneDeBase ? String(localized: "ligne de base posée aujourd'hui", comment: "Texte de Vigyl") : String(localized: "jamais entendues avant", comment: "Texte de Vigyl"),
-                          symbole: "quote.bubble", teinte: .yellow, ouvre: { ouvre(.réseau) }),
-            CelluleDuJour(id: "règles", étiquette: String(localized: "Règles d'Apple", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre"),
-                          valeur: règles.map { Nombre.lisible($0.règlesTotales) } ?? "?",
-                          contexte: réagi > 0 ? String(localized: "\(réagi) fichiers reconnus", comment: "Bande du jour, règles d'Apple")
-                              : (règles == nil ? String(localized: "pas chargées", comment: "Bande du jour, règles d'Apple")
-                                 : String(localized: "XProtect \(règles?.versionXProtect?.numéro ?? "?"), aucun fichier reconnu", comment: "Bande du jour, règles d'Apple")),
-                          symbole: "doc.viewfinder", teinte: CapteurID.analyse.teinte, àRegarder: réagi > 0 || règles == nil,
-                          ouvre: { ouvreRubrique?(.analyse) }),
-            CelluleDuJour(id: "aveugles", étiquette: String(localized: "Capteurs aveugles", comment: "Texte de Vigyl"),
-                          valeur: "\(aveugles)",
-                          contexte: String(localized: "sur les 8 capteurs", comment: "Texte de Vigyl"),
-                          symbole: aveugles == 0 ? "eye" : "eye.slash.fill", teinte: .green, àRegarder: aveugles > 0,
-                          ouvre: { appelle("capteurs", lecteur) }),
-        ]
-        return BandeDuJour(titre: String(localized: "Aujourd'hui", comment: "Texte de Vigyl"),
-                           phrase: String(localized: "Depuis minuit, pas depuis le lancement.", comment: "Bande du jour"),
-                           cellules: cellules,
-                           // 5 cellules de 190 points au moins, le contexte le plus long tenant sur une ligne.
-                           enRangée: largeurUtile >= 950,
-                           enCours: vigie.rattrapageEnCours)
-    }
-
     /// Un compte lisible d'un coup d'oeil. 10 000 devient 10,0 k : à 26 points, six chiffres
     /// débordent d'une tuile de 170 points de large.
     private static func compact(_ n: Int) -> String {
         Nombre.compact(n)
-    }
-
-    private static func octets(_ n: Int) -> String {
-        Octets.lisible(n)
     }
 
     // MARK: Ce que chaque capteur a vu
@@ -902,8 +831,8 @@ struct VueEnsemble: View {
                           : String(localized: "\(vigie.copiesVues), dont \(suspectes) suspectes", comment: "Copies vues ; le second nombre est accordé par le catalogue"), àRegarder: suspectes > 0)]
         case .surfaceExécution:
             return [.init(clé: String(localized: "Fichiers suivis", comment: "Libelle d'un fait mesure"), valeur: "\(vigie.fichiersSurface.count)"),
-                    .init(clé: String(localized: "Changements non traités", comment: "Libelle d'un fait mesure"), valeur: "\(vigie.nouveautésSurface.count)",
-                          àRegarder: !vigie.nouveautésSurface.isEmpty),
+                    .init(clé: String(localized: "Changements non traités", comment: "Libelle d'un fait mesure"), valeur: "\(vigie.surfaceÀTrancher)",
+                          àRegarder: vigie.surfaceÀTrancher > 0),
                     .init(clé: String(localized: "Dépôts clonés", comment: "Libelle d'un fait mesure"), valeur: "\(vigie.rapportsClone.count)")]
         case .posture:
             return [.init(clé: String(localized: "Contrôles passés", comment: "Libelle d'un fait mesure"), valeur: "\(vigie.contrôles.count)"),
@@ -913,14 +842,14 @@ struct VueEnsemble: View {
                           àRegarder: !vigie.contrôlesAveugles.isEmpty)]
         case .persistance:
             return [.init(clé: String(localized: "Éléments suivis", comment: "Libelle d'un fait mesure"), valeur: "\(vigie.élémentsShield.count)"),
-                    .init(clé: String(localized: "Apparus ou modifiés", comment: "Libelle d'un fait mesure"), valeur: "\(vigie.nouveautésShield.count)",
-                          àRegarder: !vigie.nouveautésShield.isEmpty),
+                    .init(clé: String(localized: "Apparus ou modifiés", comment: "Libelle d'un fait mesure"), valeur: "\(vigie.démarragesÀTrancher)",
+                          àRegarder: vigie.démarragesÀTrancher > 0),
                     .init(clé: String(localized: "En quarantaine", comment: "Libelle d'un fait mesure"), valeur: "\(vigie.quarantaine.count)")]
         case .réseau:
             let coupés = vigie.coupésAujourdhui
             return [.init(clé: String(localized: "Applications entendues", comment: "Libelle d'un fait mesure"), valeur: "\(vigie.agrégatFlux.applications.count)"),
                     .init(clé: String(localized: "Flux depuis minuit", comment: "Libelle d'un fait mesure"), valeur: Self.compact(vigie.agrégatFlux.fluxTotal)),
-                    .init(clé: String(localized: "Coupés par ta règle", comment: "Libelle d'un fait mesure"), valeur: "\(coupés)", àRegarder: coupés > 0)]
+                    .init(clé: String(localized: "Coupés par ta règle", comment: "Libelle d'un fait mesure"), valeur: "\(coupés)")]   // sa propre décision : rien à regarder
         case .arrivées:
             let duRéseau = vigie.arrivées.filter { !$0.quarantaine.isEmpty }.count
             return [.init(clé: String(localized: "Fichiers suivis", comment: "Libelle d'un fait mesure"), valeur: "\(vigie.arrivées.count)"),
@@ -1062,7 +991,12 @@ struct VueEnsemble: View {
         }
     }
 
-    private var ceQueVigylNeVoitPas: some View {
+    /// Une carte quand un œil est fermé, rien quand tout est ouvert. La limite du second témoin, affichée ici tous les jours à des
+    /// gens qui ne savaient pas ce qu'est un battement, est partie le 27 décembre 2026 : le second témoin existe (`SecondTémoin`).
+    @ViewBuilder private var ceQueVigylNeVoitPas: some View {
+        if vigie.capteursAveugles > 0 || !vigie.contrôlesAveugles.isEmpty || vigie.notificationsAutorisées == false { limites }
+    }
+    private var limites: some View {
         VStack(alignment: .leading, spacing: 10) {
             ÉtiquetteDeSection(titre: String(localized: "Ce que Vigyl ne voit pas", comment: "Section de l'accueil"))
             VStack(alignment: .leading, spacing: 6) {
@@ -1080,8 +1014,6 @@ struct VueEnsemble: View {
                     Label("Posture, \(c.nom) : \(c.verdict.texte)", systemImage: "eye.slash")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                Label("Le battement que Vigyl copie dans le journal de macOS n'est pas encore relu. Ce second témoin, qu'un intrus sans droits d'administration ne peut pas réécrire, n'est pas encore comparé au journal de Vigyl.", systemImage: "eye.slash")
-                    .font(.callout).foregroundStyle(.secondary)
                 if vigie.notificationsAutorisées == false, let raison = vigie.raisonNotifications {
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: "bell.slash.fill")
@@ -1198,7 +1130,7 @@ struct VuePosture: View {
             } header: {
                 Text("Qui peut entrer dans ce Mac")
             } footer: {
-                Text("Relu toutes les 15 secondes, les comptes toutes les 5 minutes, sans mot de passe. Vigyl ne ferme aucune porte : tu le fais toi même dans Réglages Système, Général, Partage.")
+                Text("Relu toutes les 15 secondes, les comptes toutes les 5 minutes, sans mot de passe. Vigyl ne ferme aucune porte : tu le fais toi-même dans Réglages Système, Général, Partage.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -1229,8 +1161,6 @@ struct VuePosture: View {
 
 struct VueHistorique: View {
     @Environment(Vigie.self) private var vigie
-    /// Le retour au journal de bord, quand ce tableau en est la « Vue technique ».
-    var technique: Binding<Bool>? = nil
     @State private var filtre: CapteurID? = nil
     @State private var battements = false
     /// La sélection n'existe que pour le menu contextuel : documentation de SwiftUI, un menu par
@@ -1293,10 +1223,6 @@ struct VueHistorique: View {
             Button {
                 Task { await vigie.rafraîchitRelevés() }
             } label: { Label("Recharger", systemImage: "arrow.clockwise") }
-            if let technique {
-                Toggle(isOn: technique) { Label("Vue technique", systemImage: "tablecells") }
-                    .toggleStyle(.button)
-            }
         } }
     }
 }
@@ -1311,11 +1237,6 @@ struct VueIntégrité: View {
             let maintenant = vigie.horloge.maintenant()
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("La chaîne du journal").font(.title2.weight(.semibold))
-                        Text("Chaque ligne porte l'empreinte de la précédente. Une ligne effacée ou modifiée casse la chaîne, et Vigyl dit laquelle. On vise l'irréfutable, pas l'inviolable.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
                     if let i = vigie.intégrité {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 14)], spacing: 14) {
                             CarteChiffre(titre: String(localized: "Chaîne", comment: "Carte d'intégrité du journal"), valeur: i.intacte ? String(localized: "Intacte", comment: "État de la chaîne du journal") : String(localized: "Cassée", comment: "État de la chaîne du journal"),
@@ -1338,18 +1259,12 @@ struct VueIntégrité: View {
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .surfaceDeCarte()
-                    } else {
-                        ContentUnavailableView("Chaîne pas encore vérifiée", systemImage: "link")
                     }
                     droitsDétenus
-                    HStack(spacing: 12) {
-                        Button("Vérifier la chaîne") { Task { await vigie.vérifieLaChaîne() } }
-                            .buttonStyle(.glassProminent)
-                        Button("Afficher le journal dans le Finder") {
-                            NSWorkspace.shared.activateFileViewerSelecting([vigie.dossierJournal])
-                        }
-                        .buttonStyle(.glass)
+                    Button("Afficher le journal dans le Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([vigie.dossierJournal])
                     }
+                    .buttonStyle(.neutre)
                     if let e = vigie.dernièreErreur {
                         Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.callout)
                     }
@@ -1372,7 +1287,7 @@ struct VueIntégrité: View {
                     Text(vigie.accessibilitéDétenue ? String(localized: "Accessibilité : DÉTENUE", comment: "Texte de Vigyl") : String(localized: "Accessibilité : non détenue", comment: "Texte de Vigyl"))
                         .font(.body.weight(.medium))
                     Text(vigie.accessibilitéDétenue
-                         ? String(localized: "Aucun capteur de Vigyl n'en a besoin. Ce droit permet de poster des événements clavier, donc de remettre à zéro le signal d'inactivité et de faire croire à Vigyl que tu étais devant ton clavier (mesuré, M1 du 7 septembre 2026). Lancée depuis Xcode, l'app peut hériter du droit de Xcode : compare en ouvrant Vigyl.app directement.", comment: "Texte de Vigyl")
+                         ? String(localized: "Aucun capteur de Vigyl n'en a besoin. Ce droit permet de poster des événements clavier, donc de remettre à zéro le signal d'inactivité et de faire croire à Vigyl que tu étais devant ton clavier.", comment: "Texte de Vigyl")
                          : String(localized: "Aucun capteur n'en a besoin, et c'est bien ainsi.", comment: "Texte de Vigyl"))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

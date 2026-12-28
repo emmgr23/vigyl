@@ -10,7 +10,7 @@ nonisolated final class FiltreNarc: NEFilterDataProvider {
     private static let journal = Logger(subsystem: "com.emm.Vigyl", category: "Narc")
 
     private let fluxÉcrits = JournalFlux()
-    /// Les octets par flux, écrits toutes les 5 secondes dans le même fichier.
+    /// Les octets par flux, écrits chaque seconde au plus dans le même fichier (`CompteurFlux.cadence`).
     private lazy var compteur = CompteurFlux { [fluxÉcrits] identité, entrants, sortants, horodatage in
         fluxÉcrits.ajouteOctets(horodatage: horodatage, application: identité.application,
                                 adresse: identité.adresse, port: identité.port,
@@ -261,7 +261,7 @@ nonisolated final class FiltreNarc: NEFilterDataProvider {
             Self.journal.notice("règle nouvelle : \(application, privacy: .public), \(vivants.count, privacy: .public) flux vivant(s) reçoivent le verdict drop")
         }
 
-        let repris = compteur.prendsÀCouper().filter { bloquées.contains($0.application) }
+        let repris = compteur.prendsÀCouper()
         guard !repris.isEmpty else { return }
         for r in repris {
             update(r.flux, using: .drop(), for: .any)

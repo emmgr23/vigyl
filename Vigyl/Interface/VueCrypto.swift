@@ -27,8 +27,12 @@ struct VueCrypto: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Crypto").font(.system(size: Taille.page, weight: .semibold))
-                    Text("Ce que Vigyl voit de tes portefeuilles sur ce Mac. Il ne lit jamais ton coffre, ta phrase de récupération ni tes adresses : seulement des signatures, des noms et des dossiers.")
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text("Garde crypto").font(.system(size: Taille.page, weight: .semibold))
+                        Text("(expérimental)").font(.system(size: Taille.titreCarte, weight: .medium)).foregroundStyle(Thème.rouge)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Text("Une barrière invisible autour de tes portefeuilles crypto. Vigyl surveille ce qui y touche, te prévient, et bloque ce qu'il peut.")
                         .font(.system(size: Taille.intro)).foregroundStyle(Thème.texteSecondaire)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -36,6 +40,7 @@ struct VueCrypto: View {
                     ForEach(vigie.blocagesD106.values.sorted { $0.depuis < $1.depuis }, id: \.clé) { b in blocage(b) }
                     let nonCoupées = c.apps.filter { $0.alerte && vigie.blocagesD106[$0.cléDAlerte] == nil }
                     if !nonCoupées.isEmpty { bandeauDAlerte(nonCoupées) }
+                    BarrièreCrypto(coffre: c)
                     carteApplications(c)
                     carteNavigateurs(c)
                     cartePressePapiers
@@ -91,8 +96,8 @@ struct VueCrypto: View {
             VStack(alignment: .leading, spacing: 10) {
                 ÉtiquetteDeSection(titre: String(localized: "Ce que tu fais maintenant", comment: "Crypto, blocage D106"))
                 étape(1, String(localized: "Ne l'ouvre pas, et ne tape ta phrase de récupération nulle part sur ce Mac.", comment: "Crypto, étape D106"))
-                étape(2, String(localized: "Demande toi si tu l'as mise à jour ou réinstallée toi même aujourd'hui, et d'où elle venait.", comment: "Crypto, étape D106"))
-                étape(3, String(localized: "Si tu n'en es pas sûr : mets la à la corbeille, puis réinstalle la depuis le site officiel de l'éditeur, que tu tapes toi même dans le navigateur.", comment: "Crypto, étape D106"))
+                étape(2, String(localized: "Demande-toi si tu l'as mise à jour ou réinstallée toi-même aujourd'hui, et d'où elle venait.", comment: "Crypto, étape D106"))
+                étape(3, String(localized: "Si tu n'en es pas sûr : mets-la à la corbeille, puis réinstalle-la depuis le site officiel de l'éditeur, que tu tapes toi-même dans le navigateur.", comment: "Crypto, étape D106"))
                 étape(4, String(localized: "Si tu as tapé ta phrase dans cette app depuis le changement : depuis un autre appareil que ce Mac, crée un nouveau portefeuille et déplace y tes fonds.", comment: "Crypto, étape D106"))
                 étape(5, String(localized: "Pose tes questions à l'assistant : il voit ce que l'app a tenté sur le réseau, mais il ne peut pas la débloquer.", comment: "Crypto, étape D106"))
             }
@@ -149,7 +154,7 @@ struct VueCrypto: View {
                 Text(apps.count == 1 ? String(localized: "Une application de portefeuille n'a pas la signature attendue", comment: "Crypto, bandeau")
                                      : String(localized: "\(apps.count) applications de portefeuille n'ont pas la signature attendue", comment: "Crypto, bandeau"))
                     .font(.system(size: Taille.nom, weight: .semibold))
-                Text("Ne l'ouvre pas et ne tape aucune phrase de récupération tant que tu n'as pas vérifié d'où elle vient. Réinstalle la depuis le site officiel de l'éditeur, que tu tapes toi même dans le navigateur.")
+                Text("Ne l'ouvre pas et ne tape aucune phrase de récupération tant que tu n'as pas vérifié d'où elle vient. Réinstalle-la depuis le site officiel de l'éditeur, que tu tapes toi-même dans le navigateur.")
                     .font(.system(size: Taille.phrase)).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -215,7 +220,7 @@ struct VueCrypto: View {
             }
             if a.gardéeDepuis != nil {
                 ceQueVigylSurveille(a, relu: relu)
-                fil(a, événements)
+                if !événements.isEmpty { fil(a, événements) }
             }
         }
     }
@@ -441,8 +446,8 @@ struct VueCrypto: View {
                                    couleur: actif ? Thème.vert : Thème.texteTertiaire)
                     }
                     Text(vigie.remplacementsDAdresse.isEmpty
-                         ? String(localized: "Aucun remplacement vu depuis le lancement de Vigyl.", comment: "Crypto, presse papiers")
-                         : String(localized: "\(vigie.remplacementsDAdresse.count) remplacements vus depuis le lancement de Vigyl.", comment: "Crypto, presse papiers"))
+                         ? String(localized: "Aucun remplacement vu depuis le lancement de Vigyl.", comment: "Crypto, presse-papiers")
+                         : String(localized: "\(vigie.remplacementsDAdresse.count) remplacements vus depuis le lancement de Vigyl.", comment: "Crypto, presse-papiers"))
                         .font(.system(size: Taille.secondaire)).foregroundStyle(Thème.texteSecondaire)
                 }
             }
@@ -457,7 +462,7 @@ struct VueCrypto: View {
                 ForEach([
                     String(localized: "Une phrase de récupération écrite en clair dans un fichier : à venir.", comment: "Crypto, limite"),
                     String(localized: "La vigilance renforcée pendant que ton portefeuille est ouvert : à venir.", comment: "Crypto, limite"),
-                    String(localized: "Un programme qui lit le dossier d'une extension de portefeuille : demande Endpoint Security, pas encore accordé par Apple.", comment: "Crypto, limite"),
+                    String(localized: "Un programme qui lit le dossier d'une extension de portefeuille : à venir.", comment: "Crypto, limite"),
                 ], id: \.self) { t in
                     ligneDeGarde(false, t)
                 }
@@ -480,9 +485,9 @@ struct VueCrypto: View {
     // MARK: Le presse papiers
 
     private var cartePressePapiers: some View {
-        carte(titre: String(localized: "Presse papiers", comment: "Crypto, titre de carte"),
+        carte(titre: String(localized: "Presse-papiers", comment: "Crypto, titre de carte"),
                      symbole: "doc.on.clipboard",
-                     phrase: String(localized: "Une adresse remplacée en 2 secondes au plus par une autre de la même famille vide le presse papiers : la fausse adresse ne peut pas être collée. Vigyl ne garde jamais l'adresse, seulement sa forme.", comment: "Crypto, phrase de carte")) {
+                     phrase: String(localized: "Une adresse remplacée en 2 secondes au plus par une autre de la même famille vide le presse-papiers : la fausse adresse ne peut pas être collée. Vigyl ne garde jamais l'adresse, seulement sa forme.", comment: "Crypto, phrase de carte")) {
             ÉtatDuPressePapiers()
             ForEach(vigie.remplacementsDAdresse) { r in
                 Divider()
@@ -490,13 +495,13 @@ struct VueCrypto: View {
                     CarréTeinté(symbole: "doc.on.clipboard", couleur: Thème.orange, côté: 40)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 10) {
-                            Text(String(localized: "Adresse remplacée · \(r.date.formatted(date: .omitted, time: .shortened))", comment: "Crypto, presse papiers"))
+                            Text(String(localized: "Adresse remplacée · \(r.date.formatted(date: .omitted, time: .shortened))", comment: "Crypto, presse-papiers"))
                                 .font(.system(size: Taille.nom - 2, weight: .semibold))
-                            PointDÉtat(texte: String(localized: "Vidé", comment: "Crypto, presse papiers"), couleur: Thème.orange)
+                            PointDÉtat(texte: r.vidé ? String(localized: "Vidé", comment: "Crypto, presse-papiers") : String(localized: "Pas vidé, ne colle pas", comment: "Crypto, presse-papiers"), couleur: r.vidé ? Thème.orange : Thème.rouge)
                         }
                         Text(r.vu
-                             ? String(localized: "\(r.avant) devenue \(r.après), \(r.délaiMs) ms après ta copie, dans \(r.premierPlan ?? "?").", comment: "Crypto, presse papiers")
-                             : String(localized: "\(r.après) écrite par dessus ta copie en moins de \(r.délaiMs) ms, dans \(r.premierPlan ?? "?").", comment: "Crypto, presse papiers"))
+                             ? String(localized: "\(r.avant) devenue \(r.après), \(r.délaiMs) ms après ta copie, dans \(r.premierPlan ?? "?").", comment: "Crypto, presse-papiers")
+                             : String(localized: "\(r.après) écrite par dessus ta copie en moins de \(r.délaiMs) ms, dans \(r.premierPlan ?? "?").", comment: "Crypto, presse-papiers"))
                             .font(.system(size: Taille.secondaire)).foregroundStyle(Thème.texteSecondaire)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -521,6 +526,119 @@ struct VueCrypto: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .surfaceDeCarte()
                 .padding(.top, 4)
+        }
+    }
+}
+
+// MARK: - La barrière
+
+private struct BarrièreCrypto: View {
+    let coffre: ÉtatDuCoffre
+    @Environment(Vigie.self) private var vigie
+
+    private struct Entrée: Identifiable {
+        let id: Int, symbole: String, titre: String, phrase: String, état: String, couleur: Color
+    }
+
+    private var entrées: [Entrée] {
+        let apps = coffre.apps.filter { !$0.navigateur }, douteuses = apps.filter(\.alerte).count
+        let filtre = vigie.étapeNarc == .filtreConfiguré || vigie.blocagesD106.values.contains(where: \.filtreActif)
+        let lues = coffre.navigateurs.flatMap(\.extensions), alarmes = lues.filter(\.verdict.alarme).count
+        let refusé = coffre.navigateurs.contains { if case .refusé = $0.lecture { true } else { false } }
+        let écoute: Bool = { if case .actif = vigie.états[.intention] ?? .aveugle(raison: .pasConstruit) { return true }; return false }()
+        return [
+            Entrée(id: 0, symbole: "macwindow", titre: String(localized: "L'application de portefeuille", comment: "Crypto, barrière"),
+                   phrase: filtre ? String(localized: "Si une copie prend sa place, Vigyl coupe son accès à internet et te prévient.", comment: "Crypto, barrière")
+                                  : String(localized: "Si une copie prend sa place, Vigyl te prévient. Pour qu'il coupe aussi son accès à internet, active le filtre dans Réseau.", comment: "Crypto, barrière"),
+                   état: douteuses > 0 ? String(localized: "À regarder", comment: "Crypto, pastille")
+                       : apps.isEmpty ? String(localized: "Aucune sur ce Mac", comment: "Crypto, barrière") : String(localized: "Surveillée", comment: "Crypto, barrière"),
+                   couleur: douteuses > 0 ? Thème.rouge : apps.isEmpty ? Thème.texteTertiaire : filtre ? Thème.vert : Thème.orange),
+            Entrée(id: 1, symbole: "puzzlepiece.extension", titre: String(localized: "L'extension du navigateur", comment: "Crypto, barrière"),
+                   phrase: String(localized: "Si une fausse extension imite MetaMask ou un autre portefeuille connu, Vigyl te prévient.", comment: "Crypto, barrière"),
+                   état: alarmes > 0 ? String(localized: "À regarder", comment: "Crypto, pastille")
+                       : refusé ? String(localized: "Vérification désactivée", comment: "Crypto, navigateur")
+                       : lues.isEmpty ? String(localized: "Aucune sur ce Mac", comment: "Crypto, barrière") : String(localized: "Surveillée", comment: "Crypto, barrière"),
+                   couleur: alarmes > 0 ? Thème.rouge : refusé ? Thème.orange : lues.isEmpty ? Thème.texteTertiaire : Thème.vert),
+            Entrée(id: 2, symbole: "doc.on.clipboard", titre: String(localized: "L'adresse que tu copies", comment: "Crypto, barrière"),
+                   phrase: String(localized: "Si une autre adresse la remplace juste après ta copie, Vigyl vide le presse-papiers et te prévient.", comment: "Crypto, barrière"),
+                   état: écoute ? String(localized: "Surveillée", comment: "Crypto, barrière") : String(localized: "Aveugle", comment: "État d'un capteur"),
+                   couleur: écoute ? Thème.vert : Thème.texteTertiaire),
+        ]
+    }
+
+    var body: some View {
+        let e = entrées
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .center, spacing: 36) {
+                dessin(e)
+                VStack(alignment: .leading, spacing: 20) { ForEach(e) { ligne($0) } }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                note("lock", String(localized: "Vigyl n'ouvre jamais ton coffre et ne te demandera jamais ta phrase de récupération.", comment: "Crypto, barrière"))
+                note("eye.slash", String(localized: "Ce que la barrière ne voit pas encore : un programme qui lit le dossier d'un portefeuille.", comment: "Crypto, barrière"))
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surfaceDeCarte(rayon: 18)
+    }
+
+    /// Le champ : un disque à peine teinté, son bord en pointillés, les portefeuilles au centre, une entrée à chaque tiers.
+    private func dessin(_ e: [Entrée]) -> some View {
+        // 208 points, rayon 84 : les trois entrées de 40 points tiennent dessus sans toucher le centre.
+        let côté = 208.0, rayon = 84.0
+        let teinte = e.contains { $0.couleur == Thème.rouge } ? Thème.rouge : Thème.bleu
+        let icônes = coffre.apps.filter { !$0.navigateur }.prefix(2)
+        return ZStack {
+            Circle().fill(RadialGradient(colors: [teinte.opacity(0.02), teinte.opacity(0.16)], center: .center, startRadius: 24, endRadius: rayon)).frame(width: rayon * 2, height: rayon * 2)
+            Circle().strokeBorder(teinte.opacity(0.75), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 6])).frame(width: rayon * 2, height: rayon * 2)
+            AuCentre(chemins: icônes.map(\.chemin))
+            ForEach(e) { x in
+                let angle = Angle.degrees(-90 + Double(x.id) * 120).radians
+                Image(systemName: x.symbole).font(.system(size: 16, weight: .medium)).foregroundStyle(x.couleur)
+                    .frame(width: 40, height: 40)
+                    .background { ZStack { Circle().fill(Thème.carte); Circle().fill(x.couleur.opacity(0.14)); Circle().strokeBorder(x.couleur.opacity(0.5), lineWidth: 1) } }
+                    .offset(x: cos(angle) * rayon, y: sin(angle) * rayon)
+            }
+        }
+        .frame(width: côté, height: côté)
+        .accessibilityHidden(true)
+    }
+
+    /// À part : la carte se redessine à chaque passage du capteur, les icônes ne se relisent que si les apps changent.
+    private struct AuCentre: View {
+        let chemins: [String]
+        var body: some View {
+            let là = chemins.filter { FileManager.default.fileExists(atPath: $0) }
+            HStack(spacing: -10) {
+                if là.isEmpty {
+                    Image(systemName: "bitcoinsign.circle.fill").font(.system(size: 54)).foregroundStyle(Thème.texteSecondaire)
+                } else {
+                    ForEach(là, id: \.self) { Image(nsImage: NSWorkspace.shared.icon(forFile: $0)).resizable().frame(width: 52, height: 52) }
+                }
+            }
+        }
+    }
+
+    private func ligne(_ x: Entrée) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            CarréTeinté(symbole: x.symbole, couleur: x.couleur, côté: 36)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(x.titre).font(.system(size: Taille.phrase, weight: .semibold)).foregroundStyle(Thème.texte)
+                    PointDÉtat(texte: x.état, couleur: x.couleur)
+                }
+                Text(x.phrase).font(.system(size: Taille.secondaire)).foregroundStyle(Thème.texteSecondaire).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func note(_ symbole: String, _ texte: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbole).font(.system(size: 13)).foregroundStyle(Thème.texteTertiaire).frame(width: 18)
+            Text(texte).font(.system(size: Taille.secondaire)).foregroundStyle(Thème.texteSecondaire).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

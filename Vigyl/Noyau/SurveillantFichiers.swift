@@ -35,11 +35,17 @@ nonisolated final class SurveillantFichiers: @unchecked Sendable {
             info: Unmanaged.passUnretained(self).toOpaque(),
             retain: nil, release: nil, copyDescription: nil
         )
-        let rappel: FSEventStreamCallback = { _, info, nombre, cheminsBruts, _, _ in
+        let rappel: FSEventStreamCallback = { _, info, nombre, cheminsBruts, drapeauxVus, _ in
             guard let info, nombre > 0 else { return }
             let moi = Unmanaged<SurveillantFichiers>.fromOpaque(info).takeUnretainedValue()
             let tableau = Unmanaged<CFArray>.fromOpaque(cheminsBruts).takeUnretainedValue() as NSArray
-            let chemins = tableau.compactMap { $0 as? String }
+            var chemins = tableau.compactMap { $0 as? String }
+            // MustScanSubDirs : trop d'événements d'un coup, macOS ne donne plus que le DOSSIER. Le
+            // fichier arrivé dedans était perdu. On relève alors ce qui y a bougé récemment.
+            let àRelire = UInt32(kFSEventStreamEventFlagMustScanSubDirs)
+            for i in 0..<min(nombre, tableau.count) where drapeauxVus[i] & àRelire != 0 {
+                if let dossier = tableau[i] as? String { chemins += SurveillantFichiers.récents(dans: dossier) }
+            }
             moi.gestionnaire(chemins)
         }
         let drapeaux = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagNoDefer)
@@ -55,6 +61,25 @@ nonisolated final class SurveillantFichiers: @unchecked Sendable {
             throw Erreur.démarrage
         }
         flux = f
+    }
+
+    /// Les fichiers d'un dossier et de ses sous dossiers directs, modifiés depuis 2 minutes. 2 000 au
+    /// plus : c'est un rattrapage, pas un inventaire. Sans suivre les liens.
+    static func récents(dans dossier: String) -> [String] {
+        let clés: Set<URLResourceKey> = [.contentModificationDateKey, .isDirectoryKey]
+        guard let e = FileManager.default.enumerator(at: URL(fileURLWithPath: dossier), includingPropertiesForKeys: Array(clés),
+                                                     options: [.skipsPackageDescendants]) else { return [] }
+        let limite = Date().addingTimeInterval(-120)
+        var trouvés: [String] = []
+        var vus = 0
+        for case let url as URL in e {
+            vus += 1
+            if vus > 20_000 || trouvés.count >= 2_000 { break }
+            if e.level >= 2 { e.skipDescendants() }
+            guard let v = try? url.resourceValues(forKeys: clés), let quand = v.contentModificationDate, quand >= limite else { continue }
+            trouvés.append(url.path)
+        }
+        return trouvés
     }
 
     func arrête() {

@@ -1,27 +1,19 @@
 //  Ménage.swift
 //  Vigyl
 //
-//  Demandé le 30 septembre 2026 dans la liste de ce qui reste : « tout me faire maintenant ». Les
-//  dossiers mesurés sont ceux qu'un développeur sur Mac remplit sans le voir : les produits de
-//  compilation d'Xcode, les simulateurs, les caches des gestionnaires de paquets, les caches des
-//  apps, la corbeille, les téléchargements.
-//
-//  RIEN NE TOURNE TOUT SEUL. Parcourir DerivedData peut toucher des centaines de milliers de
-//  fichiers ; la mesure part d'un clic, hors de l'acteur principal, un dossier à la fois, et
-//  s'arrête au clic suivant.
+//  VIGYL NE JETTE RIEN SANS LE BOUTON ROUGE (D107), et aucune commande `rm` n'est proposée : une commande
+//  de suppression collée dans le mauvais Terminal est un accident qui ne se rattrape pas.
 
 import Foundation
 import Observation
 
 nonisolated struct EmplacementMénage: Sendable, Identifiable, Hashable {
-    enum Genre: Sendable, Hashable { case xcode, simulateur, paquets, cache, corbeille, téléchargements, personnel }
+    enum Genre: Sendable, Hashable { case xcode, simulateur, cache, corbeille, téléchargements, données, personnel }
 
     /// Le chemin absolu : deux emplacements ne partagent jamais un dossier.
     let id: String
     let nom: String
     let explication: String
-    /// La commande de l'outil qui a rempli le dossier, quand il en a une pour le vider. Copiée, jamais lancée.
-    let commande: String?
     let genre: Genre
 
     var cheminCourt: String { id.replacingOccurrences(of: NSHomeDirectory(), with: "~") }
@@ -38,13 +30,18 @@ nonisolated struct MesureMénage: Sendable, Identifiable {
     let refus: String?
     let durée: Duration
     let interrompue: Bool
-    /// Les plus gros fichiers de l'emplacement, du plus gros au plus petit.
-    var gros: [GrosFichier] = []
+    var gros: [FichierVu] = []
+    /// Les dossiers que ses projets savent refaire.
+    var projets: [DossierDeProjet] = []
+    /// Ses sous dossiers, du plus gros au plus petit.
+    var enfants: [EnfantMesuré] = []
     /// Les paquets que Vigyl n'a pas parcourus parce que macOS les protège (la photothèque).
     var nonParcourus: [String] = []
     /// L'app installée à qui ce dossier appartient, par son identifiant ou son nom exact :
     /// `~/pinokio` et `/Applications/Pinokio.app`. Ouvre le bouton « Désinstaller ».
     var app: String?
+    /// La date du fichier écrit le plus récemment, à n'importe quelle profondeur.
+    var écrit: Date?
 }
 
 /// Une app installée, hors Apple et hors Vigyl, avec la taille de son paquet.
@@ -54,6 +51,41 @@ nonisolated struct AppInstallée: Sendable, Identifiable, Hashable {
     let identifiant: String?
     /// nil tant que la mesure n'est pas passée, ou quand macOS la refuse.
     var octets: UInt64?
+    /// La dernière ouverture, d'après Spotlight ; nil s'il ne l'a jamais notée.
+    var ouverte: Date?
+    /// Sans ouverture notée (les jeux lancés par un autre programme) : la dernière fois que ses réglages
+    /// ont été écrits. Une app qui sert écrit au moins ça.
+    var réglages: Date?
+    /// Ni ouverture ni réglages : le jour où elle est arrivée dans son dossier. Une app installée hier et
+    /// jamais ouverte n'est pas une app oubliée, elle ne doit pas monter en tête de liste.
+    var arrivée: Date?
+    var dernierSigne: Date? { ouverte ?? réglages ?? arrivée }
+    var repère: ÉlémentANettoyer.Repère { ouverte != nil ? .ouverture : réglages != nil ? .écriture : .arrivée }
+}
+
+/// Un appareil simulé, lu dans sa fiche. Il se jette en deux temps : son dossier à la corbeille, puis sa
+/// fiche retirée de la liste d'Xcode (voir `Nettoyage.jette`).
+nonisolated struct SimulateurMesuré: Sendable, Identifiable, Hashable {
+    let id: String
+    let nom: String
+    let système: String
+    let octets: UInt64
+    /// Le fichier le plus récent de l'appareil : sa fiche ne porte pas la date du dernier démarrage
+    /// (essai du 23 décembre 2026), mais un appareil qui démarre écrit toujours.
+    let écrit: Date?
+    let allumé: Bool
+    var mort = false
+    var systèmeÀPart = false
+}
+
+nonisolated struct SystèmeSimulé: Sendable, Identifiable, Hashable {
+    let id: String
+    let nom: String
+    let octets: UInt64
+    let utilisé: Date?
+    /// Une version plus récente du même système est installée à côté.
+    var dépassé = false
+    var commande: String { "xcrun simctl runtime delete " + id }
 }
 
 /// Les apps installées par identifiant et par nom normalisé, pour relier une ligne de Ménage à
@@ -62,6 +94,11 @@ nonisolated struct IndexDesApps: Sendable {
     var apps: [AppInstallée] = []
     var parNom: [String: String] = [:]
     var parIdentifiant: [String: String] = [:]
+
+    static func nom(_ info: [String: Any]) -> String? {
+        ["CFBundleDisplayName", "CFBundleName"].compactMap { (info[$0] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters).union(CharacterSet(charactersIn: "\u{200E}\u{200F}"))) }
+            .first { !$0.isEmpty }
+    }
 
     /// /Applications et ~/Applications, plus un niveau de sous dossier (« /Applications/Adobe
     /// Photoshop 2026/Adobe Photoshop 2026.app »). Les apps d'Apple et Vigyl sont écartées.
@@ -80,9 +117,7 @@ nonisolated struct IndexDesApps: Sendable {
         }
         for chemin in chemins where Désinstallation.refus(pour: chemin) == nil {
             let paquet = Bundle(path: chemin)
-            let nom = (paquet?.infoDictionary?["CFBundleDisplayName"] as? String)
-                ?? (paquet?.infoDictionary?["CFBundleName"] as? String)
-                ?? ((chemin as NSString).lastPathComponent as NSString).deletingPathExtension
+            let nom = nom(paquet?.infoDictionary ?? [:]) ?? ((chemin as NSString).lastPathComponent as NSString).deletingPathExtension
             index.apps.append(AppInstallée(id: chemin, nom: nom, identifiant: paquet?.bundleIdentifier, octets: nil))
             if let id = paquet?.bundleIdentifier?.lowercased(), !Désinstallation.identifiantsCommuns.contains(id) {
                 index.parIdentifiant[id] = chemin
@@ -108,15 +143,8 @@ nonisolated struct IndexDesApps: Sendable {
 }
 
 nonisolated struct DemandeDeDésinstallation: Sendable, Identifiable, Hashable {
-    let id: String
-}
-
-nonisolated struct GrosFichier: Sendable, Identifiable, Hashable {
-    let chemin: String
-    let octets: UInt64
-    var id: String { chemin }
-    var nom: String { (chemin as NSString).lastPathComponent }
-    var dossierCourt: String { (chemin as NSString).deletingLastPathComponent.replacingOccurrences(of: NSHomeDirectory(), with: "~") }
+    let apps: [String]
+    var id: String { apps.joined(separator: "|") }
 }
 
 /// Un disque monté, lu par `statfs` à travers les clés de volume de Foundation : sa capacité et sa
@@ -131,82 +159,48 @@ nonisolated struct DisqueMénage: Sendable, Identifiable {
 }
 
 nonisolated enum CatalogueMénage {
-    /// Les emplacements qui existent sur CE Mac, et ceux qui n'y sont pas. Les sous dossiers de
-    /// ~/Library/Caches sont listés un par un : une ligne « Caches, 14 Go » ne dit pas qui les remplit.
-    static func emplacements() -> (présents: [EmplacementMénage], absents: [EmplacementMénage]) {
-        let maison = NSHomeDirectory()
-        let biblio = maison + "/Library"
-        let xcode = biblio + "/Developer/Xcode"
+    /// OÙ EST LA PLACE : chaque dossier du compte, puis les quelques dossiers de Library qui pèsent. Ce
+    /// qui se nettoie (caches, compilations) a déjà ses lignes dans l'analyse : ici, un seul total chacun.
+    static func emplacements() -> [EmplacementMénage] {
+        let maison = NSHomeDirectory(), biblio = maison + "/Library"
         let fm = FileManager.default
-
         var tous: [EmplacementMénage] = [
-            .init(id: xcode + "/DerivedData", nom: String(localized: "Compilations d'Xcode", comment: "Emplacement de la rubrique Ménage"),
-                  explication: String(localized: "Les produits de compilation de chaque projet ouvert un jour dans Xcode. Xcode les refait : la prochaine compilation de chaque projet sera seulement plus longue.", comment: "Emplacement de la rubrique Ménage"),
-                  commande: nil, genre: .xcode),
-            .init(id: xcode + "/Archives", nom: String(localized: "Archives d'Xcode", comment: "Emplacement de la rubrique Ménage"),
-                  explication: String(localized: "Une archive par version exportée. Garde celles des versions distribuées : elles servent à lire leurs rapports de plantage.", comment: "Emplacement de la rubrique Ménage"),
-                  commande: nil, genre: .xcode),
-            .init(id: xcode + "/UserData/Previews", nom: String(localized: "Aperçus SwiftUI", comment: "Emplacement de la rubrique Ménage"),
-                  explication: String(localized: "Ce qu'Xcode compile pour les aperçus du canevas. Refait au prochain aperçu.", comment: "Emplacement de la rubrique Ménage"),
-                  commande: nil, genre: .xcode),
-            .init(id: biblio + "/Developer/CoreSimulator/Devices", nom: String(localized: "Simulateurs", comment: "Emplacement de la rubrique Ménage"),
-                  explication: String(localized: "Un dossier par simulateur, avec ses apps et ses données. La commande retire ceux dont le système n'est plus installé, et eux seuls.", comment: "Emplacement de la rubrique Ménage"),
-                  commande: "xcrun simctl delete unavailable", genre: .simulateur),
-            .init(id: biblio + "/Developer/CoreSimulator/Caches", nom: String(localized: "Caches des simulateurs", comment: "Emplacement de la rubrique Ménage"),
-                  explication: String(localized: "Des caches que les simulateurs refont au besoin.", comment: "Emplacement de la rubrique Ménage"),
-                  commande: nil, genre: .simulateur),
-            .init(id: maison + "/.npm/_cacache", nom: String(localized: "Cache de npm", comment: "Emplacement de la rubrique Ménage"),
-                  explication: String(localized: "Chaque paquet npm téléchargé un jour. npm le retélécharge au besoin.", comment: "Emplacement de la rubrique Ménage"),
-                  commande: "npm cache clean --force", genre: .paquets),
-            .init(id: biblio + "/Caches/Homebrew", nom: String(localized: "Cache de Homebrew", comment: "Emplacement de la rubrique Ménage"),
-                  explication: String(localized: "Les archives des formules installées et de leurs anciennes versions.", comment: "Emplacement de la rubrique Ménage"),
-                  commande: "brew cleanup --prune=all", genre: .paquets),
-            .init(id: biblio + "/Caches/pip", nom: String(localized: "Cache de pip", comment: "Emplacement de la rubrique Ménage"),
-                  explication: String(localized: "Les paquets Python téléchargés. pip les retélécharge au besoin.", comment: "Emplacement de la rubrique Ménage"),
-                  commande: "python3 -m pip cache purge", genre: .paquets),
-            .init(id: maison + "/.Trash", nom: String(localized: "Corbeille", comment: "Emplacement de la rubrique Ménage"),
-                  explication: String(localized: "Ce que tu as déjà jeté. La place ne revient qu'une fois la corbeille vidée, depuis le Finder.", comment: "Emplacement de la rubrique Ménage"),
-                  commande: nil, genre: .corbeille),
+            .init(id: "/Applications", nom: String(localized: "Applications", comment: "Emplacement de la rubrique Ménage"),
+                  explication: String(localized: "Une app se désinstalle avec ce qu'elle a laissé ailleurs, depuis la section des apps.", comment: "Emplacement de la rubrique Ménage"), genre: .données),
             .init(id: maison + "/Downloads", nom: String(localized: "Téléchargements", comment: "Emplacement de la rubrique Ménage"),
-                  explication: String(localized: "Rien ne s'y refait tout seul : ne jette que ce que tu reconnais.", comment: "Emplacement de la rubrique Ménage"),
-                  commande: nil, genre: .téléchargements),
+                  explication: String(localized: "Rien ne s'y refait tout seul : ne jette que ce que tu reconnais.", comment: "Emplacement de la rubrique Ménage"), genre: .téléchargements),
+            .init(id: biblio + "/Developer/Xcode", nom: String(localized: "Fichiers d'Xcode", comment: "Emplacement de la rubrique Ménage"),
+                  explication: String(localized: "Compilations, symboles d'appareils et archives. Les archives des versions distribuées se gardent : elles servent à lire leurs rapports de plantage.", comment: "Emplacement de la rubrique Ménage"), genre: .xcode),
+            .init(id: biblio + "/Developer/CoreSimulator/Devices", nom: String(localized: "Simulateurs", comment: "Emplacement de la rubrique Ménage"),
+                  explication: String(localized: "Un dossier par simulateur, avec ses apps et ses données.", comment: "Emplacement de la rubrique Ménage"), genre: .simulateur),
+            .init(id: biblio + "/Caches", nom: String(localized: "Caches des apps", comment: "Nettoyage, catégorie"),
+                  explication: String(localized: "Ce que les apps gardent pour aller plus vite. Elles le refont.", comment: "Emplacement de la rubrique Ménage"), genre: .cache),
         ]
-        // Les « … DeviceSupport » : un par système d'appareil branché un jour (iOS, watchOS, macOS).
-        if let noms = try? fm.contentsOfDirectory(atPath: xcode) {
-            for nom in noms.sorted() where nom.hasSuffix("DeviceSupport") {
-                tous.append(.init(id: xcode + "/" + nom, nom: nom,
-                                  explication: String(localized: "Les symboles copiés depuis un appareil branché. Xcode les recopie au prochain branchement, ce qui prend quelques minutes.", comment: "Emplacement de la rubrique Ménage"),
-                                  commande: nil, genre: .xcode))
-            }
+        // SEULEMENT AVEC L'ACCÈS COMPLET AU DISQUE : sans lui, macOS demanderait une autorisation pour les
+        // données de chaque app, et refuserait la corbeille.
+        if AnalyseDeNettoyage.accèsCompletAuDisque() {
+            tous += [
+                .init(id: maison + "/.Trash", nom: String(localized: "Corbeille", comment: "Emplacement de la rubrique Ménage"),
+                      explication: String(localized: "Ce que tu as déjà jeté. La place ne revient qu'une fois la corbeille vidée, depuis le Finder.", comment: "Emplacement de la rubrique Ménage"), genre: .corbeille),
+                .init(id: biblio + "/Application Support", nom: String(localized: "Données des apps", comment: "Emplacement de la rubrique Ménage"),
+                      explication: String(localized: "Ce que les apps rangent pour elles. Celui d'une app installée se retire en la désinstallant.", comment: "Emplacement de la rubrique Ménage"), genre: .données),
+                .init(id: biblio + "/Containers", nom: String(localized: "Données des apps de l'App Store", comment: "Emplacement de la rubrique Ménage"),
+                      explication: String(localized: "Ce que les apps rangent pour elles. Celui d'une app installée se retire en la désinstallant.", comment: "Emplacement de la rubrique Ménage"), genre: .données),
+                .init(id: biblio + "/Group Containers", nom: String(localized: "Données partagées entre apps", comment: "Emplacement de la rubrique Ménage"),
+                      explication: String(localized: "Ce que les apps rangent pour elles. Celui d'une app installée se retire en la désinstallant.", comment: "Emplacement de la rubrique Ménage"), genre: .données),
+            ]
         }
-        let exclus: Set<String> = ["Library", "Downloads", ".Trash", ".npm"]
-        if let noms = try? fm.contentsOfDirectory(atPath: maison) {
-            for nom in noms.sorted() where !exclus.contains(nom) {
-                let chemin = maison + "/" + nom
-                var dossier: ObjCBool = false
-                guard fm.fileExists(atPath: chemin, isDirectory: &dossier), dossier.boolValue,
-                      (try? URL(fileURLWithPath: chemin).resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else { continue }
-                tous.append(.init(id: chemin, nom: nom,
-                                  explication: nom.hasPrefix(".")
-                                    ? String(localized: "Un dossier caché de ton compte, le plus souvent rempli par un outil en ligne de commande.", comment: "Emplacement de la rubrique Ménage")
-                                    : String(localized: "Un dossier de ton compte. Ce qui s'y trouve est à toi : rien ne s'y refait tout seul.", comment: "Emplacement de la rubrique Ménage"),
-                                  commande: nil, genre: .personnel))
-            }
+        let exclus: Set<String> = ["Library", "Downloads", ".Trash"]
+        for nom in ((try? fm.contentsOfDirectory(atPath: maison)) ?? []).sorted() where !exclus.contains(nom) {
+            let chemin = maison + "/" + nom
+            guard let v = try? URL(fileURLWithPath: chemin).resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey]), v.isDirectory == true, v.isSymbolicLink != true else { continue }
+            tous.append(.init(id: chemin, nom: nom,
+                              explication: nom.hasPrefix(".")
+                                ? String(localized: "Un dossier caché de ton compte, le plus souvent rempli par un outil en ligne de commande.", comment: "Emplacement de la rubrique Ménage")
+                                : String(localized: "Un dossier de ton compte. Ce qui s'y trouve est à toi : rien ne s'y refait tout seul.", comment: "Emplacement de la rubrique Ménage"),
+                              genre: .personnel))
         }
-        let dédiés = Set(tous.map(\.id))
-        if let noms = try? fm.contentsOfDirectory(atPath: biblio + "/Caches") {
-            for nom in noms.sorted() {
-                let chemin = biblio + "/Caches/" + nom
-                var dossier: ObjCBool = false
-                guard !dédiés.contains(chemin), fm.fileExists(atPath: chemin, isDirectory: &dossier), dossier.boolValue else { continue }
-                tous.append(.init(id: chemin, nom: nom,
-                                  explication: String(localized: "Le cache d'une app. Elle le refait, parfois plus lente au lancement suivant.", comment: "Emplacement de la rubrique Ménage"),
-                                  commande: nil, genre: .cache))
-            }
-        }
-        let présents = tous.filter { fm.fileExists(atPath: $0.id) }
-        let absents = tous.filter { !fm.fileExists(atPath: $0.id) }
-        return (présents, absents)
+        return tous.filter { fm.fileExists(atPath: $0.id) }
     }
 
     static func disques() -> [DisqueMénage] {
@@ -231,65 +225,107 @@ nonisolated enum CatalogueMénage {
         return liste
     }
 
-    /// 12 gros fichiers gardés par emplacement : la liste générale en montre 15, et un seul
-    /// dossier de films peut les fournir presque tous.
-    static let grosGardés = 12
-    /// 100 Mo : en dessous, un fichier ne se voit pas dans une liste de gigaoctets.
-    static let seuilGros: UInt64 = 100 * 1_048_576
-
-    /// Une boîte pour le compteur de l'énumérateur : sa fermeture d'erreur s'échappe, un `var`
-    /// capturé y serait signalé par Swift 6.
-    private final class Compteur: @unchecked Sendable { var illisibles = 0 }
-
-    /// Parcourt un dossier entier, liens symboliques non suivis. Vérifie l'annulation toutes les
-    /// 4 096 entrées : sur un disque interne, un tour de quelques millisecondes, assez pour que
-    /// « Arrêter » réponde sans que la vérification coûte.
     @concurrent
     static func mesure(_ e: EmplacementMénage) async -> MesureMénage {
         let horloge = ContinuousClock()
         let début = horloge.now
-        let fm = FileManager.default
-        do { _ = try fm.contentsOfDirectory(atPath: e.id) } catch {
+        do { _ = try FileManager.default.contentsOfDirectory(atPath: e.id) } catch {
             let texte = (error as NSError).code != NSFileReadNoPermissionError ? error.localizedDescription
-                : e.genre == .corbeille
-                    ? String(localized: "macOS ne montre la corbeille qu'aux apps qui ont l'accès complet au disque, et Vigyl ne le demande pas. Sa taille se lit dans le Finder, Lire les informations sur la Corbeille.", comment: "Refus d'une mesure de la rubrique Ménage")
-                    : String(localized: "macOS refuse la lecture de ce dossier à Vigyl.", comment: "Refus d'une mesure de la rubrique Ménage")
+                : String(localized: "macOS refuse la lecture de ce dossier à Vigyl.", comment: "Refus d'une mesure de la rubrique Ménage")
             return MesureMénage(emplacement: e, octets: 0, fichiers: 0, illisibles: 0, refus: texte, durée: horloge.now - début, interrompue: false)
         }
-        let compteur = Compteur()
-        let clés: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
-        let énum = fm.enumerator(at: URL(fileURLWithPath: e.id), includingPropertiesForKeys: clés, options: []) { _, _ in
-            compteur.illisibles += 1
-            return true
+        let aEmm = (e.genre == .personnel || e.genre == .téléchargements) && !e.nom.hasPrefix(".")
+        let p = Parcours.lis(e.id, retient: aEmm)
+        var m = MesureMénage(emplacement: e, octets: p.octets, fichiers: p.fichiers, illisibles: p.illisibles, refus: nil,
+                             durée: horloge.now - début, interrompue: p.interrompu, gros: p.gros, projets: p.projets, enfants: p.enfants, nonParcourus: p.nonParcourus)
+        m.écrit = p.écrit
+        return m
+    }
+
+    /// Les appareils simulés, d'après les sous dossiers déjà mesurés et la fiche de chacun.
+    static func simulateurs(_ enfants: [EnfantMesuré]) -> [SimulateurMesuré] {
+        enfants.compactMap { d in
+            guard let f = NSDictionary(contentsOfFile: d.chemin + "/device.plist"), let nom = f["name"] as? String, UUID(uuidString: d.nom) != nil else { return nil }
+            // « com.apple.CoreSimulator.SimRuntime.iOS-26-1 » : iOS 26.1.
+            let morceaux = ((f["runtime"] as? String) ?? "").split(separator: ".").last?.split(separator: "-").map(String.init) ?? []
+            // Les nombres qui suivent le nom, et eux seuls : « iOS-27-2-iPhone19-4 » est iOS 27.2 pour un modèle.
+            let système = morceaux.isEmpty ? "" : morceaux[0] + " " + morceaux.dropFirst().prefix { Int($0) != nil }.joined(separator: ".")
+            return SimulateurMesuré(id: d.nom, nom: nom, système: système, octets: d.octets, écrit: d.écrit, allumé: (f["state"] as? Int) == 3,
+                                    systèmeÀPart: morceaux.dropFirst().contains { Int($0) == nil })
         }
-        var octets: UInt64 = 0
-        var fichiers = 0
-        var gros: [GrosFichier] = []
-        var nonParcourus: [String] = []
-        var vues = 0
-        var interrompue = false
-        while let url = énum?.nextObject() as? URL {
-            vues += 1
-            if vues % 4_096 == 0, Task.isCancelled { interrompue = true; break }
-            // La photothèque est protégée par macOS : la parcourir ferait au mieux une pluie de refus,
-            // au pire une demande d'autorisation. Elle est nommée, pas mesurée.
-            if url.pathExtension == "photoslibrary" {
-                énum?.skipDescendants()
-                nonParcourus.append(url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                continue
+        .sorted { $0.octets > $1.octets }
+    }
+
+    static let dossierDesSimulateurs = NSHomeDirectory() + "/Library/Developer/CoreSimulator/Devices"
+
+    private static func outilDesSimulateurs() async -> String? {
+        guard let c = try? await Commande.lance("/usr/bin/xcode-select", ["-p"], délaiMaximal: 5), c.code == 0 else { return nil }
+        let outil = c.sortieNettoyée.trimmingCharacters(in: .whitespacesAndNewlines) + "/usr/bin/simctl"
+        return FileManager.default.isExecutableFile(atPath: outil) ? outil : nil
+    }
+
+    /// Retire de la liste d'Xcode des appareils dont le dossier est déjà à la corbeille. Rend l'erreur, ou nil.
+    static func oublieLesSimulateurs(_ ids: [String]) async -> String? {
+        guard let outil = await outilDesSimulateurs() else { return String(localized: "l'outil d'Xcode est introuvable", comment: "Trace de la rubrique Ménage") }
+        do {
+            // 60 s : quarante appareils en un appel, et la première question réveille le service.
+            let r = try await Commande.lance(outil, ["delete"] + ids, délaiMaximal: 60)
+            return r.code == 0 ? nil : String(r.sortieNettoyée.prefix(300))
+        } catch { return String(describing: error) }
+    }
+
+    /// CE QU'XCODE SAIT DE SES SIMULATEURS, par l'outil d'Apple, qui n'en démarre aucun. Appelé directement
+    /// dans Xcode : `xcrun`, sans Xcode, ouvrirait la fenêtre d'installation des outils de développement.
+    /// nil : pas d'Xcode, ou pas de réponse. Rien n'est alors dit « mort ».
+    static func simctl() async -> (morts: Set<String>, systèmes: [SystèmeSimulé])? {
+        guard let outil = await outilDesSimulateurs(),
+              // 20 s : la première question réveille le service des simulateurs.
+              let r = try? await Commande.lance(outil, ["list", "devices", "-j"], délaiMaximal: 20), r.code == 0,
+              let j = try? JSONSerialization.jsonObject(with: Data(r.sortieNettoyée.utf8)) as? [String: Any], let d = j["devices"] as? [String: [[String: Any]]] else { return nil }
+        let morts = Set(d.values.joined().filter { ($0["isAvailable"] as? Bool) == false }.compactMap { $0["udid"] as? String })
+        var systèmes: [SystèmeSimulé] = []
+        if let r = try? await Commande.lance(outil, ["runtime", "list", "-j"], délaiMaximal: 20), r.code == 0,
+           let j = try? JSONSerialization.jsonObject(with: Data(r.sortieNettoyée.utf8)) as? [String: [String: Any]] {
+            let dates = ISO8601DateFormatter()
+            let tous = j.values.compactMap { x -> (SystèmeSimulé, String, String)? in
+                guard let id = x["identifier"] as? String, let v = x["version"] as? String, (x["deletable"] as? Bool) == true else { return nil }
+                let genre = (x["runtimeIdentifier"] as? String)?.split(separator: ".").last?.split(separator: "-").first.map(String.init) ?? "iOS"
+                return (SystèmeSimulé(id: id, nom: genre + " " + v, octets: (x["sizeBytes"] as? NSNumber)?.uint64Value ?? 0, utilisé: (x["lastUsedAt"] as? String).flatMap(dates.date)), genre, v)
             }
-            guard let v = try? url.resourceValues(forKeys: Set(clés)), v.isRegularFile == true else { continue }
-            fichiers += 1
-            let taille = UInt64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? 0)
-            octets += taille
-            if taille >= seuilGros, gros.count < grosGardés || taille > (gros.last?.octets ?? 0) {
-                gros.append(GrosFichier(chemin: url.path, octets: taille))
-                gros.sort { $0.octets > $1.octets }
-                if gros.count > grosGardés { gros.removeLast() }
-            }
+            systèmes = tous.map { s, g, v in
+                var s = s
+                s.dépassé = tous.contains { $0.1 == g && $0.2.compare(v, options: .numeric) == .orderedDescending }
+                return s
+            }.sorted { $0.octets > $1.octets }
         }
-        return MesureMénage(emplacement: e, octets: octets, fichiers: fichiers, illisibles: compteur.illisibles,
-                            refus: nil, durée: horloge.now - début, interrompue: interrompue, gros: gros, nonParcourus: nonParcourus)
+        return (morts, systèmes)
+    }
+
+    static func sansDéménagement(_ l: [AppInstallée]) -> [AppInstallée] {
+        func minute(_ d: Date) -> Int { Int(d.timeIntervalSince1970 / 60) }
+        let parMinute = Dictionary(grouping: l.compactMap(\.arrivée), by: minute).mapValues(\.count)
+        return l.map { a in
+            var a = a
+            if let d = a.arrivée, parMinute[minute(d), default: 0] >= 5,
+               let m = (try? URL(fileURLWithPath: a.id).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate { a.arrivée = min(d, m) }
+            return a
+        }
+    }
+
+    @concurrent
+    static func mesureLApp(_ a: AppInstallée) async -> AppInstallée {
+        var a = a
+        let p = Parcours.lis(a.id)
+        a.octets = p.fichiers == 0 ? nil : p.octets
+        a.ouverte = AnalyseDeNettoyage.dernièreOuverture(a.id)
+        a.arrivée = (try? URL(fileURLWithPath: a.id).resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate
+        if a.ouverte == nil, let id = a.identifiant {
+            let b = NSHomeDirectory() + "/Library"
+            let traces = ["/Preferences/\(id).plist", "/Saved Application State/\(id).savedState", "/HTTPStorages/\(id)", "/Caches/\(id)", "/Application Support/\(id)", "/Application Support/\(a.nom)"]
+                + (AnalyseDeNettoyage.accèsCompletAuDisque() ? ["/Containers/\(id)/Data/Library/Preferences/\(id).plist", "/Containers/\(id)/Data/Library/Saved Application State"] : [])
+            a.réglages = traces.compactMap { (try? FileManager.default.attributesOfItem(atPath: b + $0))?[.modificationDate] as? Date }.max()
+        }
+        return a
     }
 }
 
@@ -298,111 +334,147 @@ final class Ménage {
     static let partagé = Ménage()
 
     private(set) var mesures: [MesureMénage] = []
-    private(set) var absents: [EmplacementMénage] = []
+    private(set) var simulateurs: [SimulateurMesuré] = []
+    private(set) var systèmesSimulés: [SystèmeSimulé] = []
     private(set) var disques: [DisqueMénage] = []
-    private(set) var enCours: EmplacementMénage?
+    /// Ce que la seconde moitié de l'analyse lit en ce moment.
+    var étape = ""
     private(set) var faits = 0
     private(set) var àFaire = 0
     private(set) var terminéeÀ: Date?
     private(set) var duréeTotale: Duration?
-    @ObservationIgnored private var tâche: Task<Void, Never>?
-    /// Observée, elle : `tâche` ne l'est pas, et le bouton Mesurer / Arrêter ne changeait que
-    /// parce qu'une autre propriété changeait au même moment.
     private(set) var mesureEnCours = false
     /// Les apps installées, du plus gros paquet au plus petit, mesurées après les dossiers.
     private(set) var applications: [AppInstallée] = []
     /// La feuille de désinstallation ouverte, nil sinon.
     var demande: DemandeDeDésinstallation?
 
-    func demandeDésinstallation(_ app: String) { demande = DemandeDeDésinstallation(id: app) }
+    func demandeDésinstallation(_ app: String) { demande = DemandeDeDésinstallation(apps: [app]) }
+    func demandeDésinstallation(_ apps: [String]) { if !apps.isEmpty { demande = DemandeDeDésinstallation(apps: apps) } }
+
+    var appsCochées: Set<String> = []
+    /// Dans l'ordre de la liste, et seulement celles qui y sont encore.
+    var appsChoisies: [AppInstallée] { applications.filter { appsCochées.contains($0.id) } }
 
     /// Après une désinstallation : les lignes et les apps jetées disparaissent sans nouvelle mesure.
     func retire(_ chemins: Set<String>) {
         mesures.removeAll { chemins.contains($0.id) }
         applications.removeAll { chemins.contains($0.id) }
+        appsCochées.subtract(chemins)
+        simulateurs.removeAll { chemins.contains(CatalogueMénage.dossierDesSimulateurs + "/" + $0.id) }
         for i in mesures.indices where mesures[i].app.map(chemins.contains) == true { mesures[i].app = nil }
     }
 
-    static let intervalleDePublication: Duration = .milliseconds(500)
     var total: UInt64 { mesures.reduce(0) { $0 + $1.octets } }
-    /// Les 15 plus gros fichiers, tous emplacements confondus : ce qu'un seul geste libère le plus.
-    var grosFichiers: [GrosFichier] {
-        Array(mesures.flatMap(\.gros).sorted { $0.octets > $1.octets }.prefix(15))
+    /// La corbeille : de la place déjà jetée, pas encore rendue.
+    var corbeille: UInt64 { mesures.first { $0.emplacement.genre == .corbeille }?.octets ?? 0 }
+
+    func relisLesDisques() {
+        Task { disques = await Task.detached(priority: .userInitiated) { CatalogueMénage.disques() }.value }
     }
 
-    func mesure(trace: @escaping @MainActor (String) -> Void) {
-        guard tâche == nil else { return }
-        mesures = []
+    private func range(_ apps: [AppInstallée]) {
+        applications = CatalogueMénage.sansDéménagement(apps).sorted { ($0.octets ?? 0) > ($1.octets ?? 0) }
+    }
+    private static func pèse(_ l: [AppInstallée], _ faite: (AppInstallée) -> Void) async -> [AppInstallée] {
+        var apps: [AppInstallée] = []
+        await withTaskGroup(of: AppInstallée.self) { groupe in
+            var reste = l[...]
+            for _ in 0..<ensemble { if let a = reste.popFirst() { groupe.addTask { await CatalogueMénage.mesureLApp(a) } } }
+            while let a = await groupe.next() {
+                apps.append(a)
+                faite(a)
+                if !Task.isCancelled, let a = reste.popFirst() { groupe.addTask { await CatalogueMénage.mesureLApp(a) } }
+            }
+        }
+        return apps
+    }
+
+    /// LES APPS SEULES, SANS ANALYSER LE RESTE : ouvrir l'onglet « Désinstaller » suffit. Une app déjà pesée ne l'est pas
+    /// deux fois ; une app arrivée ou partie depuis se voit au retour sur l'onglet.
+    private(set) var appsEnLecture = false
+    func lisLesApps(trace: @escaping @MainActor (String) -> Void) async {
+        #if DEBUG
+        guard !MacFictif.actif || applications.isEmpty else { return }
+        #endif
+        guard !appsEnLecture else { return }
+        appsEnLecture = true
+        defer { appsEnLecture = false }
+        let horloge = ContinuousClock(), début = horloge.now
+        let index = await Task.detached(priority: .userInitiated) { IndexDesApps.lis() }.value
+        let là = Set(index.apps.map(\.id)), connues = Set(applications.map(\.id))
+        let nouvelles = index.apps.filter { !connues.contains($0.id) }
+        guard !nouvelles.isEmpty || !connues.isSubset(of: là) else { return }
+        let pesées = await Self.pèse(nouvelles) { _ in }
+        guard !Task.isCancelled else { return }
+        // Relue ici : une analyse a pu finir pendant la pesée.
+        let gardées = applications.filter { là.contains($0.id) }, déjà = Set(gardées.map(\.id))
+        range(gardées + pesées.filter { !déjà.contains($0.id) })
+        let n = applications.count, ms = Vigie.ms(horloge.now - début)
+        trace(String(localized: "apps lues sans analyse : \(n), \(nouvelles.count) pesées, en \(ms) ms", comment: "Trace de la rubrique Ménage"))
+    }
+
+    /// 4 dossiers à la fois : `hypothèse`, le disque d'un Mac récent sert plusieurs lectures sans ralentir ;
+    /// le journal dit la durée de chaque mesure.
+    private static let ensemble = 4
+
+    func mesure(trace: @escaping @MainActor (String) -> Void) async {
+        mesureEnCours = true
         faits = 0
         terminéeÀ = nil
-        duréeTotale = nil
-        mesureEnCours = true
-        tâche = Task(priority: .utility) { [weak self] in
-            let horloge = ContinuousClock()
-            let début = horloge.now
-            let (liste, disques, index) = await Task.detached(priority: .utility) {
-                (CatalogueMénage.emplacements(), CatalogueMénage.disques(), IndexDesApps.lis())
-            }.value
-            guard let self else { return }
-            self.applications = index.apps
-            self.absents = liste.absents
-            self.disques = disques
-            self.àFaire = liste.présents.count
-            var interrompue = false
-            var trouvées: [MesureMénage] = []
-            var dernièrePublication = horloge.now
-            for e in liste.présents {
-                if Task.isCancelled { interrompue = true; break }
-                self.enCours = e
-                var m = await CatalogueMénage.mesure(e)
-                m.app = index.app(pour: e)
+        defer { mesureEnCours = false }
+        let horloge = ContinuousClock()
+        let début = horloge.now
+        let (liste, lus, index) = await Task.detached(priority: .userInitiated) {
+            (CatalogueMénage.emplacements(), CatalogueMénage.disques(), IndexDesApps.lis())
+        }.value
+        disques = lus
+        àFaire = liste.count + index.apps.count
+        var trouvées: [MesureMénage] = []
+        await withTaskGroup(of: MesureMénage.self) { groupe in
+            var reste = liste[...]
+            for _ in 0..<Self.ensemble { if let e = reste.popFirst() { groupe.addTask { await CatalogueMénage.mesure(e) } } }
+            while var m = await groupe.next() {
+                m.app = index.app(pour: m.emplacement)
                 trouvées.append(m)
-                self.faits += 1
-                if horloge.now - dernièrePublication >= Self.intervalleDePublication {
-                    self.mesures = trouvées.sorted { $0.octets > $1.octets }
-                    dernièrePublication = horloge.now
-                }
-                if m.interrompue { interrompue = true; break }
+                faits += 1
+                étape = m.emplacement.cheminCourt
+                if !Task.isCancelled, let e = reste.popFirst() { groupe.addTask { await CatalogueMénage.mesure(e) } }
             }
-            self.mesures = trouvées.sorted { $0.octets > $1.octets }
-            self.enCours = nil
-            // LES APPS, APRÈS LES DOSSIERS : une par une, hors de l'acteur principal, publiées une
-            // fois à la fin. Ce sont leurs paquets seuls ; leurs traces se cherchent à la demande.
-            if !interrompue {
-                var apps = index.apps
-                for i in apps.indices {
-                    if Task.isCancelled { interrompue = true; break }
-                    let chemin = apps[i].id
-                    apps[i].octets = await Task.detached(priority: .utility) { Désinstallation.taille(chemin).0 }.value
-                }
-                self.applications = apps.sorted { ($0.octets ?? 0) > ($1.octets ?? 0) }
-            }
-            let d = horloge.now - début
-            self.duréeTotale = d
-            self.terminéeÀ = Date()
-            let refusés = self.mesures.filter { $0.refus != nil }.count
-            let n = self.mesures.count, taille = Octets.lisible(Int(clamping: self.total)), ms = Vigie.ms(d)
-            trace(interrompue
-                  ? String(localized: "mesure arrêtée : \(n) emplacements, \(taille), \(refusés) refusés, en \(ms) ms", comment: "Trace de la rubrique Ménage")
-                  : String(localized: "mesure terminée : \(n) emplacements, \(taille), \(refusés) refusés, en \(ms) ms", comment: "Trace de la rubrique Ménage"))
-            let reliées = self.mesures.filter { $0.app != nil }.count
-            trace(String(localized: "  \(self.applications.count) apps installées mesurées, \(reliées) dossiers reliés à une app", comment: "Trace de la rubrique Ménage"))
-            for d in disques {
-                trace(String(localized: "  disque \(d.nom) : \(Octets.lisible(Int(clamping: d.libre))) libres sur \(Octets.lisible(Int(clamping: d.total)))", comment: "Trace de la rubrique Ménage"))
-            }
-            for m in self.mesures where m.refus != nil {
-                trace(String(localized: "  refusé : \(m.emplacement.cheminCourt), \(m.refus ?? "")", comment: "Trace de la rubrique Ménage"))
-            }
-            for f in self.grosFichiers.prefix(5) {
-                trace(String(localized: "  gros fichier : \(Octets.lisible(Int(clamping: f.octets))) dans \(f.dossierCourt)", comment: "Trace de la rubrique Ménage"))
-            }
-            for m in self.mesures.prefix(5) {
-                trace(String(localized: "  \(m.emplacement.cheminCourt) : \(Octets.lisible(Int(clamping: m.octets))), \(m.fichiers) fichiers, \(m.illisibles) illisibles, lu en \(Vigie.ms(m.durée)) ms", comment: "Trace de la rubrique Ménage"))
-            }
-            self.tâche = nil
-            self.mesureEnCours = false
+        }
+        guard !Task.isCancelled else { return }
+        trouvées.sort { $0.octets > $1.octets }
+        let devices = trouvées.first { $0.emplacement.genre == .simulateur }?.enfants ?? []
+        let appareils = await Task.detached(priority: .userInitiated) { CatalogueMénage.simulateurs(devices) }.value
+        let xcode = devices.isEmpty ? nil : await CatalogueMénage.simctl()
+        simulateurs = appareils.map { s in var s = s; s.mort = xcode?.morts.contains(s.id) ?? false; return s }
+        systèmesSimulés = xcode?.systèmes ?? []
+        mesures = trouvées
+        let apps = await Self.pèse(index.apps) { self.faits += 1; self.étape = $0.nom }
+        guard !Task.isCancelled else { return }
+        range(apps)
+        terminéeÀ = Date()
+        let d = horloge.now - début
+        duréeTotale = d
+        let refusés = mesures.filter { $0.refus != nil }.count, n = mesures.count, taille = Octets.lisible(Int(clamping: total)), ms = Vigie.ms(d)
+        trace(String(localized: "mesure terminée : \(n) emplacements, \(taille), \(refusés) refusés, en \(ms) ms", comment: "Trace de la rubrique Ménage"))
+        trace(String(localized: "  \(applications.count) apps installées mesurées, \(mesures.filter { $0.app != nil }.count) dossiers reliés à une app", comment: "Trace de la rubrique Ménage"))
+        for d in disques {
+            trace(String(localized: "  disque \(d.nom) : \(Octets.lisible(Int(clamping: d.libre))) libres sur \(Octets.lisible(Int(clamping: d.total)))", comment: "Trace de la rubrique Ménage"))
+        }
+        for m in mesures where m.refus != nil {
+            trace(String(localized: "  refusé : \(m.emplacement.cheminCourt), \(m.refus ?? "")", comment: "Trace de la rubrique Ménage"))
+        }
+        for m in mesures.prefix(5) {
+            trace(String(localized: "  \(m.emplacement.cheminCourt) : \(Octets.lisible(Int(clamping: m.octets))), \(m.fichiers) fichiers, \(m.illisibles) illisibles, lu en \(Vigie.ms(m.durée)) ms", comment: "Trace de la rubrique Ménage"))
         }
     }
-
-    func arrête() { tâche?.cancel() }
 }
+
+#if DEBUG
+extension Ménage {
+    func montreLeMacFictif(disques d: [DisqueMénage], mesures m: [MesureMénage], applications a: [AppInstallée], simulateurs s: [SimulateurMesuré]) {
+        (disques, mesures, applications, simulateurs, systèmesSimulés) = (d, m, a, s, [])
+    }
+}
+#endif

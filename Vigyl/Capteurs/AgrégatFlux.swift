@@ -9,6 +9,8 @@ import Foundation
 
 /// Une extrémité distante vue par une application : adresse, port, protocole.
 nonisolated struct Correspondant: Sendable, Identifiable, Hashable {
+    /// La clé d'une table : trois valeurs, pas un texte à fabriquer pour chacune des 4 millions de lignes d'une journée.
+    nonisolated struct Clé: Hashable, Sendable { let adresse: String, port: Int, protocole: Int }
     let adresse: String
     let port: Int
     let protocole: Int
@@ -58,7 +60,7 @@ nonisolated struct ÉmetteurVu: Sendable, Identifiable {
     /// L'identifiant tel que l'extension l'a écrit : préfixe d'équipe, point, identifiant de
     /// paquet. Vide quand le système n'a rien fourni.
     let identifiant: String
-    var correspondants: [String: Correspondant] = [:]
+    var correspondants: [Correspondant.Clé: Correspondant] = [:]
     var sortants = 0
     var entrants = 0
     var bloqués = 0
@@ -147,19 +149,22 @@ nonisolated struct AgrégatFlux: Sendable {
             if flux.sortant { app.sortants += 1 } else { app.entrants += 1 }
             if flux.bloqué { app.bloqués += 1 }
         }
-        let clé = "\(flux.adresse)|\(flux.port)|\(flux.protocole)"
+        let clé = Correspondant.Clé(adresse: flux.adresse, port: flux.port, protocole: flux.protocole)
         encaisse(flux, dans: &app.correspondants[clé, default: Correspondant(adresse: flux.adresse, port: flux.port,
                                                                                protocole: flux.protocole,
                                                                                premierVu: flux.horodatage, dernierVu: flux.horodatage,
                                                                                protocolesVus: [flux.protocole])])
-        // L'OUBLI PAR PAQUETS. Retirer le plus ancien à chaque dépassement parcourait les 300
-        // correspondants à CHAQUE ligne d'un pair déjà oublié qui revenait : Transmission en a des
-        // milliers, et ses 2,7 millions de relevés d'octets du 9 octobre recréaient sans cesse des
-        // pairs oubliés. On laisse déborder de 20 %, puis on revient à 300 en un seul tri.
-        if app.correspondants.count > correspondantsMaximum + correspondantsMaximum / 5 {
-            let àOublier = app.correspondants.count - correspondantsMaximum
-            for (clé, _) in app.correspondants.sorted(by: { $0.value.dernierVu < $1.value.dernierVu }).prefix(àOublier) {
-                app.correspondants.removeValue(forKey: clé)
+        // L'OUBLI PAR PAQUETS. Retirer le plus ancien à chaque dépassement parcourait les 300 correspondants à CHAQUE ligne d'un
+        // pair déjà oublié qui revenait. On laisse doubler, puis on revient à 300 en une fois. Et on trie des DATES, pas des
+        // correspondants : profil du 27 décembre 2026, trois quarts des 21 s de relecture passaient à recopier des
+        // correspondants entiers pour les ranger, 60 oubliés à la fois.
+        if app.correspondants.count > correspondantsMaximum * 2 {
+            var àOublier = app.correspondants.count - correspondantsMaximum
+            let seuil = app.correspondants.values.map(\.dernierVu.timeIntervalSinceReferenceDate).sorted()[àOublier - 1]
+            app.correspondants = app.correspondants.filter {
+                guard àOublier > 0, $0.value.dernierVu.timeIntervalSinceReferenceDate <= seuil else { return true }
+                àOublier -= 1
+                return false
             }
         }
     }
@@ -176,12 +181,6 @@ nonisolated struct AgrégatFlux: Sendable {
         }
     }
 
-    /// Les applications les plus actives d'abord.
-    var applicationsTriées: [ÉmetteurVu] {
-        applications.values.sorted { a, b in
-            a.total != b.total ? a.total > b.total : a.dernierVu > b.dernierVu
-        }
-    }
 }
 
 // MARK: Une application et ceux qui travaillent pour elle

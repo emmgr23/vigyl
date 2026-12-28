@@ -37,9 +37,16 @@ nonisolated final class CompteurFlux: @unchecked Sendable {
         var cumulEntrants = 0
         var cumulSortants = 0
         var dernièreActivité: TimeInterval
+        /// Depuis quand un petit compte attend d'être écrit. Voir `petitCompte`.
+        var retenuDepuis: TimeInterval?
     }
 
     static let cadence: TimeInterval = 1
+    /// UN PETIT COMPTE ATTEND. Le fichier du 26 décembre 2026 pèse 408 Mo, et sept lignes sur dix y disent quelques dizaines
+    /// d'octets : un pair de torrent qui dit bonjour chaque seconde. Sous 2 000 octets, une ligne ne change pas un débit écrit
+    /// en Ko/s : elle attend 10 s au plus et se cumule. Rien n'est perdu, le total est le même.
+    static let petitCompte = 2_000
+    static let retenue: TimeInterval = 10
     /// Un flux sans données depuis ce délai est oublié. 120 secondes : un flux UDP n'annonce
     /// jamais sa fin, et une connexion TCP inactive plus longtemps ne pèse plus dans un débit.
     static let oubli: TimeInterval = 120
@@ -77,6 +84,9 @@ nonisolated final class CompteurFlux: @unchecked Sendable {
         guard !englobante.isEmpty, var c = comptes[id] else { return }
         c.identité.englobante = englobante
         comptes[id] = c
+        // L'application vient d'être connue, le flux est déjà passé : si elle est bloquée, la veille
+        // le coupe à son prochain passage, sans attendre un premier rapport d'octets.
+        if estBloquée(c.identité), !déjàCoupés.contains(id) { àCouper.insert(id) }
     }
 
     /// Vrai si le flux est suivi en ce moment.
@@ -128,11 +138,11 @@ nonisolated final class CompteurFlux: @unchecked Sendable {
         àCouper.subtract(ids)
     }
 
-    /// Retire et rend les flux marqués encore suivis, avec leur application.
+    /// Retire et rend les flux marqués, encore suivis et encore bloqués, avec leur application.
     func prendsÀCouper() -> [(id: UUID, application: String, flux: NEFilterSocketFlow)] {
         verrou.lock(); defer { verrou.unlock() }
         let pris = àCouper.compactMap { id -> (id: UUID, application: String, flux: NEFilterSocketFlow)? in
-            guard let c = comptes[id], let flux = c.flux else { return nil }
+            guard let c = comptes[id], let flux = c.flux, estBloquée(c.identité) else { return nil }
             return (id, c.identité.application, flux)
         }
         àCouper.removeAll()
@@ -192,6 +202,10 @@ nonisolated final class CompteurFlux: @unchecked Sendable {
         verrou.lock()
         for (id, c) in comptes {
             if c.entrants > 0 || c.sortants > 0 {
+                if c.entrants + c.sortants < Self.petitCompte {
+                    guard let d = c.retenuDepuis else { comptes[id]?.retenuDepuis = maintenant; continue }
+                    if maintenant - d < Self.retenue { continue }
+                }
                 àÉcrire.append((c.identité, c.entrants, c.sortants))
                 comptes[id] = Compte(identité: c.identité, flux: c.flux, cumulEntrants: c.cumulEntrants,
                                      cumulSortants: c.cumulSortants, dernièreActivité: c.dernièreActivité)

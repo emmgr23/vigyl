@@ -43,6 +43,41 @@ struct VueProcessus: View {
         }
     }
     @State private var onglet: Onglet = .liste
+    /// UN SEUL MENU « TRIER PAR » (23 décembre 2026) au lieu de deux sélecteurs, cinq onglets et A → Z ou Récents :
+    /// la page vit maintenant sous les onglets de Performance, et « Mémoire » s'y lisait deux fois.
+    private enum Classement: Hashable, CaseIterable {
+        case nom, récents, processeur, mémoire, énergie, disque
+        var titre: String {
+            switch self {
+            case .nom: String(localized: "Nom", comment: "Programmes, menu Trier par")
+            case .récents: Tri.naissance.titre
+            case .processeur: Onglet.processeur.titre
+            case .mémoire: Onglet.mémoire.titre
+            case .énergie: Onglet.énergie.titre
+            case .disque: Onglet.disque.titre
+            }
+        }
+    }
+    private var classement: Binding<Classement> {
+        Binding(get: {
+            switch onglet {
+            case .liste: tri == .nom ? .nom : .récents
+            case .processeur: .processeur
+            case .mémoire: .mémoire
+            case .énergie: .énergie
+            case .disque: .disque
+            }
+        }, set: { c in
+            switch c {
+            case .nom: tri = .nom; onglet = .liste
+            case .récents: tri = .naissance; onglet = .liste
+            case .processeur: onglet = .processeur
+            case .mémoire: onglet = .mémoire
+            case .énergie: onglet = .énergie
+            case .disque: onglet = .disque
+            }
+        })
+    }
     @State private var conso: [pid_t: ConsoProcessus] = [:]
     @State private var échantillon: ÉchantillonConso?
     @State private var parPs: [pid_t: ConsoProcessus] = [:]
@@ -105,7 +140,11 @@ struct VueProcessus: View {
         // qu'on CHERCHE, la ligne est ce qu'on lit une fois trouvée.
         let g = Dictionary(grouping: f, by: { Processus.groupe(de: $0) })
             .map { (nom: $0.key, membres: $0.value) }
-            .sorted { $0.nom.localizedCaseInsensitiveCompare($1.nom) == .orderedAscending }
+            // Les apps d'abord, puis les groupes qui n'ont qu'un dossier pour nom.
+            .sorted { a, b in
+                let (x, y) = (a.nom.hasPrefix("/") || a.nom.hasPrefix("~"), b.nom.hasPrefix("/") || b.nom.hasPrefix("~"))
+                return x == y ? a.nom.localizedCaseInsensitiveCompare(b.nom) == .orderedAscending : !x
+            }
         var v = VueCalculée()
         v.filtrés = f
         v.groupes = g
@@ -139,7 +178,7 @@ struct VueProcessus: View {
         .scrollEdgeEffectStyle(.hard, for: .top)
         .safeAreaBar(edge: .top, spacing: 0) { ActionsDeRubrique { barre } }
         // Retour à la liste : l'échantillon est oublié, sinon le premier % CPU au retour serait une
-        // moyenne sur tout le temps passé ailleurs, affichée comme celle des 2 dernières secondes.
+        // moyenne sur tout le temps passé ailleurs, affichée comme celle des dernières secondes.
         .onChange(of: onglet) { _, nouvel in
             switch nouvel {
             case .liste: échantillon = nil; conso = [:]
@@ -152,7 +191,8 @@ struct VueProcessus: View {
         // Un filtre changé se voit tout de suite, sans attendre la lecture suivante (2 à 5 s).
         .onChange(of: réglages) { _, r in vue = Self.calcule(tous, r) }
         // Annulée quand la rubrique disparaît : la boucle meurt avec la vue.
-        .task {
+        // Relancée au passage de la liste aux tableaux : sinon le tableau restait vide jusqu'à la lecture suivante, 5 s.
+        .task(id: onglet == .liste) {
             while !Task.isCancelled {
                 let t0 = Date()
                 let connus = argumentsConnus
@@ -184,7 +224,8 @@ struct VueProcessus: View {
                 duréeMs = Int(Date().timeIntervalSince(t0) * 1000)
                 vigie.ajouteLectureProcessus(ms: duréeMs)
                 lu = Date()
-                try? await Task.sleep(for: onglet == .liste ? Self.cadence : Self.cadenceTableaux)
+                // 1 s après la première lecture d'un tableau : un pourcentage est une différence, il lui en faut deux.
+                try? await Task.sleep(for: avecConso && avant == nil ? .seconds(1) : onglet == .liste ? Self.cadence : Self.cadenceTableaux)
             }
         }
     }
@@ -341,7 +382,7 @@ struct VueProcessus: View {
                         TableColumn(String(localized: "Processus", comment: "Colonne des onglets de consommation"), value: \.nom) { l in nomDe(l.processus) }
                             .width(min: 180, ideal: 260)
                         TableColumn(String(localized: "Mémoire", comment: "Colonne des onglets de consommation"), value: \.mémoire, comparator: PlusGrandDabord()) { l in
-                            cellule(l.processus) { c in c.mémoire.map { Octets.lisible(Int(clamping: $0)) } }
+                            cellule(l.processus) { c in c.mémoire.map { Octets.mémoire(Int(clamping: $0)) } }
                         }
                         .width(min: 90, ideal: 110)
                         TableColumn(String(localized: "Threads", comment: "Colonne des onglets de consommation"), value: \.threads, comparator: PlusGrandDabord()) { l in
@@ -403,9 +444,9 @@ struct VueProcessus: View {
             }
             .help(c.source == .ps
                   ? String(localized: "Lu par ps : le système refuse cette mesure à Vigyl pour un processus d'un autre compte. Le % CPU est une moyenne amortie, la mémoire est la taille résidente.", comment: "Texte de Vigyl")
-                  : String(localized: "Mesuré par Vigyl sur les 2 dernières secondes.", comment: "Texte de Vigyl"))
+                  : String(localized: "Mesuré par Vigyl entre ses deux dernières lectures, à 5 secondes l'une de l'autre.", comment: "Texte de Vigyl"))
         } else if conso[p.pid] != nil || conso.isEmpty {
-            Text(conso.isEmpty ? "…" : "–").foregroundStyle(.tertiary)
+            Text(verbatim: "…").foregroundStyle(.tertiary)
         } else {
             Text("non lisible").foregroundStyle(.tertiary)
         }
@@ -492,11 +533,9 @@ struct VueProcessus: View {
 
     @ViewBuilder
     private var barre: some View {
-            Picker("Onglet", selection: $onglet) {
-                ForEach(Onglet.allCases) { Text($0.titre).tag($0) }
+            Picker("Trier par", selection: classement) {
+                ForEach(Classement.allCases, id: \.self) { Text($0.titre).tag($0) }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
             .fixedSize()
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(.secondary)
@@ -527,13 +566,6 @@ struct VueProcessus: View {
             .labelsHidden()
             .fixedSize()
             .help("Filtrer par l'origine du programme, déduite du chemin de son exécutable")
-            Picker("Tri", selection: $tri) {
-                ForEach(Tri.allCases) { Label($0.titre, systemImage: $0.symbole).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .disabled(onglet != .liste)
             Button {
                 if groupesOuverts.isEmpty { groupesOuverts = Set(groupes.map(\.nom)) }
                 else { groupesOuverts.removeAll() }
@@ -785,7 +817,7 @@ struct BandeauCPU: View {
             .frame(width: 150)
             VStack(alignment: .leading, spacing: 5) {
                 ligneChiffre(String(localized: "Processus", comment: "Bandeau CPU"), "\(processus)", .secondary)
-                ligneChiffre(String(localized: "Vigyl elle même", comment: "Bandeau CPU"), vigyl.map { Self.pourcent($0) }, .secondary)
+                ligneChiffre(String(localized: "Vigyl lui-même", comment: "Bandeau CPU"), vigyl.map { Self.pourcent($0) }, .secondary)
             }
             .frame(width: 170)
             VStack(alignment: .leading, spacing: 4) {

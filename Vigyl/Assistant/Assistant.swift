@@ -22,20 +22,25 @@ nonisolated enum GesteDeCarte: Identifiable, Sendable, Hashable {
     case règleNarc(identifiant: String, bloquéeActuellement: Bool)
     /// Un bouton du diagnostic de l'accueil, calculé par `Diagnostic.gestes`.
     case diagnostic(GesteDiagnostic)
+    /// La case d'un élément de Nettoyer. Elle ne jette rien : elle coche, et c'est le bouton rouge de
+    /// la page qui met à la corbeille (D107).
+    case cocheDeNettoyage(id: String)
 
     var id: String {
         switch self {
         case .règleNarc(let i, let b): String(localized: "narc:\(i):\(String(describing: b))", comment: "Texte de Vigyl")
         case .diagnostic(.quitter(let pid, _, _)): "quitter:\(pid)"
         case .diagnostic(.éteindreSimulateurs): "simulateurs"
+        case .cocheDeNettoyage(let i): "coche:\(i)"
         }
     }
 
     var titre: String {
         switch self {
         case .règleNarc(_, let bloquée): bloquée ? String(localized: "Laisser passer", comment: "Texte de Vigyl") : String(localized: "Couper le réseau", comment: "Texte de Vigyl")
-        case .diagnostic(.quitter(_, let nom, let octets)): String(localized: "Quitter \(nom) (\(Octets.lisible(Int(clamping: octets))))", comment: "Bouton du diagnostic")
-        case .diagnostic(.éteindreSimulateurs(let octets)): String(localized: "Éteindre les iPhone simulés (\(Octets.lisible(Int(clamping: octets))))", comment: "Bouton du diagnostic")
+        case .diagnostic(.quitter(_, let nom, let octets)): String(localized: "Quitter \(nom) (\(Octets.mémoire(Int(clamping: octets))))", comment: "Bouton du diagnostic")
+        case .diagnostic(.éteindreSimulateurs(let octets)): String(localized: "Éteindre les iPhone simulés (\(Octets.mémoire(Int(clamping: octets))))", comment: "Bouton du diagnostic")
+        case .cocheDeNettoyage: String(localized: "À mettre à la corbeille", comment: "Case d'une fiche de l'assistant, élément de Nettoyer")
         }
     }
 
@@ -44,6 +49,7 @@ nonisolated enum GesteDeCarte: Identifiable, Sendable, Hashable {
         case .règleNarc(_, let bloquée): bloquée ? "checkmark.circle" : "xmark.circle"
         case .diagnostic(.quitter): "xmark.app"
         case .diagnostic(.éteindreSimulateurs): "iphone.slash"
+        case .cocheDeNettoyage: "checkmark.square"
         }
     }
 
@@ -59,6 +65,8 @@ nonisolated enum GesteDeCarte: Identifiable, Sendable, Hashable {
             String(localized: "Comme ⌘Q : \(nom) te demande d'enregistrer ce qui doit l'être, puis se ferme et rend sa mémoire. Rien n'est supprimé, tu le rouvres quand tu veux. Vigyl mesure ensuite ce qui a été rendu.", comment: "Explication d'un bouton du diagnostic")
         case .diagnostic(.éteindreSimulateurs):
             String(localized: "Éteint les iPhone simulés du Simulateur et des aperçus d'Xcode, qui restent allumés quand on ferme l'app. Ils se rallument au prochain lancement depuis Xcode.", comment: "Explication d'un bouton du diagnostic")
+        case .cocheDeNettoyage:
+            String(localized: "La même case que dans la liste. Rien ne part avant le bouton rouge de la page.", comment: "Case d'une fiche de l'assistant, élément de Nettoyer")
         }
     }
 
@@ -66,6 +74,7 @@ nonisolated enum GesteDeCarte: Identifiable, Sendable, Hashable {
         switch self {
         case .règleNarc(_, let bloquée): !bloquée
         case .diagnostic: true
+        case .cocheDeNettoyage: false
         }
     }
 }
@@ -88,6 +97,8 @@ nonisolated struct CarteDuFil: Identifiable, Sendable {
     var glose: Glose?
     var gloseEnCours = false
     var erreurGlose: String?
+    /// L'erreur se répare dans Réglages, Modèles IA : la carte y mène.
+    var erreurDeConnexion = false
 
     /// Vrai quand la résolution n'a rien trouvé. La carte s'affiche quand même, parce que
     /// l'absence est une information, mais elle ne part pas vers un modèle.
@@ -143,6 +154,24 @@ final class Assistant {
     /// vol consommeraient deux requêtes du quota pour un fil qu'on ne saurait plus ordonner.
     private(set) var réponseEnCours = false
     private(set) var erreurConversation: String?
+    /// L'erreur se répare dans Réglages, Modèles IA : le panneau y mène.
+    private(set) var erreurDeConnexion = false
+    /// La dernière question, tant que rien ne lui a répondu : « Réessayer » la renvoie sans la réécrire.
+    var questionSansRéponse: String? {
+        guard let d = messagesAffichés.last, d.auteur == .emm else { return nil }
+        return d.texte
+    }
+    /// Ce qu'un service refuse, en clair : son propre message dit « You're log out. Please login », sans dire de quoi il parle.
+    static func lisible(_ e: Error, _ c: ConnexionIA) -> (texte: String, connexion: Bool) {
+        switch e as? MarcheC.Erreur {
+        case .http(let code, let corps) where code == 401 || code == 403:
+            let dit = MarcheC.Erreur.messageLisible(corps).trimmingCharacters(in: .whitespacesAndNewlines)
+            return (String(localized: "« \(c.nom) » refuse l'accès, erreur \(code) : ta connexion a expiré, ou sa clé n'est plus bonne. Reconnecte ce service, puis réessaie.", comment: "Erreur de l'assistant ; un nom de connexion, un code")
+                    + (dit.isEmpty ? "" : "\n" + String(localized: "Il répond : « \(dit) »", comment: "Erreur de l'assistant ; le message du service")), true)
+        case .modèleIntrouvable, .aucunModèleChoisi, .adresseInvalide: return (e.localizedDescription, true)
+        default: return (e.localizedDescription, false)
+        }
+    }
     /// Le fichier glissé dans la conversation, en attente de la question qui l'emportera.
     private(set) var pièceJointe: PièceJointe?
     private(set) var lecturePièceJointe = false
@@ -216,11 +245,6 @@ final class Assistant {
         return messages.filter { $0.sujet?.racine == sujet }
     }
 
-    /// Combien de conversations distinctes le fichier contient.
-    var nombreDeConversations: Int {
-        Set(messages.compactMap { $0.sujet?.racine }).count
-    }
-
     func supprime(_ identifiantDuMessage: UUID) {
         messages.removeAll { $0.id == identifiantDuMessage }
         écrisLaConversation()
@@ -243,15 +267,21 @@ final class Assistant {
         await envoie(String(localized: "Qu'est-ce qui ne va pas sur mon Mac en ce moment, et qu'est-ce que je fais, étape par étape ?", comment: "Question envoyée au modèle par le bouton du diagnostic"), magasin)
     }
 
+    func demandeSiÇaSEfface(pour carte: UUID, _ magasin: MagasinConnexions) async {
+        carteSélectionnée = carte
+        await envoie(String(localized: "Qu'est-ce que c'est, à quoi ça sert, et est-ce que je risque quelque chose si je l'efface ?", comment: "Question envoyée au modèle par le bouton d'un dossier ou d'un fichier"), magasin)
+    }
+
     func envoie(_ question: String, _ magasin: MagasinConnexions) async {
         var propre = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let jointe = pièceJointe
         // Un fichier glissé sans question : la question la plus probable, écrite par Vigyl.
         if propre.isEmpty, jointe != nil {
-            propre = String(localized: "Qu'est ce que ce fichier, à quoi sert il, et y a t il quelque chose d'inquiétant dedans ?", comment: "Question envoyée avec un fichier joint sans question")
+            propre = String(localized: "Qu'est-ce que ce fichier, à quoi sert-il, et y a-t-il quelque chose d'inquiétant dedans ?", comment: "Question envoyée avec un fichier joint sans question")
         }
         guard !propre.isEmpty, !réponseEnCours else { return }
         erreurConversation = nil
+        erreurDeConnexion = false
 
         let carte = carteAffichée
         let dernier = messagesAffichés.last
@@ -264,7 +294,8 @@ final class Assistant {
         }
 
         guard let connexion = magasin.connexionsActives.first else {
-            erreurConversation = String(localized: "Aucune connexion active. Ouvre Connexions, ajoute la tienne, puis active la.", comment: "Texte de Vigyl")
+            erreurDeConnexion = true
+            erreurConversation = String(localized: "Aucun modèle d'IA n'est branché. Ajoute le tien, puis active le.", comment: "Texte de Vigyl")
             return
         }
         guard !magasin.plafondAtteint(connexion) else {
@@ -273,6 +304,7 @@ final class Assistant {
         }
         let secret = connexion.besoinDeClé ? (TrousseauIA.clé(pour: connexion.id) ?? "") : ""
         if connexion.besoinDeClé && secret.isEmpty {
+            erreurDeConnexion = true
             erreurConversation = String(localized: "Cette connexion n'a pas de clé dans le trousseau.", comment: "Texte de Vigyl")
             return
         }
@@ -293,11 +325,16 @@ final class Assistant {
             }
         }
 
+        // Un fichier ou un dossier : la consigne reçoit en plus ce qu'on attend d'une question
+        // d'effacement, et le renvoi à la case de Vigyl plutôt qu'à une commande.
+        var complément: String?
+        if case .emplacementDisque = carte?.sujet { complément = MarcheC.consigneEffacement }
+
         réponseEnCours = true
         defer { réponseEnCours = false }
         do {
             let g = try await MarcheC.répond(question: propre, fiche: fiche, historique: historique,
-                                             pièceJointe: jointe?.bloc,
+                                             pièceJointe: jointe?.bloc, complément: complément,
                                              connexion: connexion, clé: secret)
             // Envoyé : la pièce part avec cette question et pas avec la suivante.
             if pièceJointe == jointe { pièceJointe = nil }
@@ -311,7 +348,7 @@ final class Assistant {
                                      injectionTexte: g.injection.suspect ? g.injection.texte : nil))
         } catch {
             magasin.compte(connexion, entrée: 0, sortie: 0, enCache: 0, erreur: true, jetonsRapportés: false)
-            erreurConversation = error.localizedDescription
+            (erreurConversation, erreurDeConnexion) = { ($0.texte, $0.connexion) }(Self.lisible(error, connexion))
         }
     }
 
@@ -326,8 +363,6 @@ final class Assistant {
 
     private(set) var fil: [CarteDuFil] = []
     static let filMaximum = 30
-
-    func videLeFil() { fil.removeAll() }
 
     private(set) var historique: [SujetExplicable] = []
     /// 20 sujets gardés : de quoi revenir sur une demi heure de travail sans faire du panneau une archive.
@@ -374,8 +409,9 @@ final class Assistant {
     }
 
     private func poseLaCarte(_ sujet: SujetExplicable, _ vigie: Vigie) {
-        if fil.last?.sujet == sujet { return }
+        // Avant la sortie : redemander le dernier sujet pendant qu'une carte plus ancienne est ouverte doit le montrer.
         carteSélectionnée = nil
+        if fil.last?.sujet == sujet { return }
         var carte = CarteDuFil(sujet: sujet, titre: titre, explicationLocale: explicationLocale,
                                décision: décision, faits: faits,
                                gestes: gestesPossibles(pour: sujet, vigie),
@@ -388,7 +424,7 @@ final class Assistant {
         if let e = explicationLocale {
             corps = e
         } else if !faits.isEmpty {
-            corps = String(localized: "Vigyl n'a pas d'explication écrite pour ce sujet. Voici ce qu'elle a mesuré.", comment: "Texte de Vigyl")
+            corps = String(localized: "Vigyl n'a pas d'explication écrite pour ce sujet. Voici ce qu'il a mesuré.", comment: "Texte de Vigyl")
         } else {
             corps = String(localized: "Vigyl n'a rien à dire sur ce sujet, et c'est un défaut de revue, pas une réponse.", comment: "Texte de Vigyl")
         }
@@ -408,6 +444,7 @@ final class Assistant {
                                posée: ancienne.posée)
         neuve.id = ancienne.id
         neuve.glose = ancienne.glose
+        neuve.introuvable = sujetIntrouvable
         fil[i] = neuve
     }
 
@@ -424,6 +461,9 @@ final class Assistant {
                                bloquéeActuellement: vigie.règlesNarc.applicationsBloquées.contains(identifiant))]
         case .diagnostic:
             return (vigie.dernierDiagnostic?.gestes ?? []).map { .diagnostic($0) }
+        case .emplacementDisque(let chemin):
+            guard let e = Nettoyage.partagé.élément(chemin), e.bloqué == nil else { return [] }
+            return [.cocheDeNettoyage(id: e.id)]
         default:
             return []
         }
@@ -436,20 +476,6 @@ final class Assistant {
     private(set) var erreurGlose: String?
 
     private var glosesEnCache: [Int: Glose] = [:]
-
-    var sujetResteLocal: Bool {
-        if case .élémentInterface = sujet { return true }
-        return false
-    }
-
-    var peutDemanderUneGlose: Bool { sujet != nil && !sujetResteLocal && !gloseEnCours }
-
-    private func empreinteDuSujet() -> Int {
-        var h = Hasher()
-        h.combine(titre)
-        for f in faits { h.combine(f) }
-        return h.finalize()
-    }
 
     /// Rien ici ne remplace quoi que ce soit : les faits mesurés restent affichés au dessus, et une
     /// erreur laisse l'écran exactement dans l'état où la marche A l'avait mis (D13).
@@ -464,6 +490,7 @@ final class Assistant {
         let explicationLocale = fil[rang].explicationLocale
         let faits = fil[rang].faits
         fil[rang].erreurGlose = nil
+        fil[rang].erreurDeConnexion = false
 
         /// Retrouve la carte par son identifiant, jamais par son rang : le fil a pu s'allonger,
         /// et une glose posée sur la mauvaise carte serait pire qu'une glose absente.
@@ -479,16 +506,16 @@ final class Assistant {
         if let déjà = glosesEnCache[empreinte] { pose { $0.glose = déjà }; return }
 
         guard let connexion = magasin.connexionsActives.first else {
-            pose { $0.erreurGlose = String(localized: "Aucune connexion active. Ouvre Connexions, ajoute la tienne, puis active la.", comment: "Texte de Vigyl") }
+            pose { $0.erreurDeConnexion = true; $0.erreurGlose = String(localized: "Aucun modèle d'IA n'est branché. Ajoute le tien, puis active le.", comment: "Texte de Vigyl") }
             return
         }
         guard !magasin.plafondAtteint(connexion) else {
-            pose { $0.erreurGlose = String(localized: "Plafond du jour atteint sur « \(connexion.nom) ». Les faits ci dessus restent affichés : Vigyl ne se tait pas, elle arrête seulement de demander.", comment: "Texte de Vigyl") }
+            pose { $0.erreurGlose = String(localized: "Plafond du jour atteint sur « \(connexion.nom) ». Les faits ci-dessus restent affichés : Vigyl ne se tait pas, il arrête seulement de demander.", comment: "Texte de Vigyl") }
             return
         }
         let secret = connexion.besoinDeClé ? (TrousseauIA.clé(pour: connexion.id) ?? "") : ""
         if connexion.besoinDeClé && secret.isEmpty {
-            pose { $0.erreurGlose = String(localized: "Cette connexion n'a pas de clé dans le trousseau. Modifie la et saisis la.", comment: "Texte de Vigyl") }
+            pose { $0.erreurDeConnexion = true; $0.erreurGlose = String(localized: "Cette connexion n'a pas de clé dans le trousseau. Modifie la et saisis la.", comment: "Texte de Vigyl") }
             return
         }
 
@@ -516,7 +543,8 @@ final class Assistant {
             // Un appel raté compte quand même : il a consommé une requête du quota, et un compteur
             // qui n'enregistre que les succès mentirait sur ce qui reste.
             magasin.compte(connexion, entrée: 0, sortie: 0, enCache: 0, erreur: true, jetonsRapportés: false)
-            pose { $0.erreurGlose = error.localizedDescription }
+            let l = Self.lisible(error, connexion)
+            pose { $0.erreurGlose = l.texte; $0.erreurDeConnexion = l.connexion }
         }
     }
 
@@ -561,7 +589,7 @@ final class Assistant {
         var f: [Fait] = [
             Fait(clé: String(localized: "Emplacement", comment: "Libelle d'un fait mesure"), valeur: e.emplacement.nom),
             Fait(clé: String(localized: "Identifiant", comment: "Libelle d'un fait mesure"), valeur: e.id),
-            Fait(clé: String(localized: "Ce qu'il lance", comment: "Libelle d'un fait mesure"), valeur: CodeDonnée.affiché(e.détail)),
+            Fait(clé: String(localized: "Ce qu'il lance", comment: "Libelle d'un fait mesure"), valeur: LecturePièceJointe.masqueUneCommande(CodeDonnée.affiché(e.détail))),
             Fait(clé: String(localized: "Vu pour la première fois", comment: "Libelle d'un fait mesure"), valeur: Self.date(e.premièreVue)),
             Fait(clé: String(localized: "Dernière modification", comment: "Libelle d'un fait mesure"), valeur: Self.date(e.dernièreModification)),
             Fait(clé: String(localized: "Empreinte", comment: "Libelle d'un fait mesure"), valeur: String(e.empreinte.prefix(16))),
@@ -584,7 +612,7 @@ final class Assistant {
         faits = [
             Fait(clé: String(localized: "Famille", comment: "Libelle d'un fait mesure"), valeur: f.famille.nom),
             Fait(clé: String(localized: "Chemin", comment: "Libelle d'un fait mesure"), valeur: Self.court(chemin), lien: .fichier(chemin)),
-            Fait(clé: String(localized: "Ce qu'il lance", comment: "Libelle d'un fait mesure"), valeur: f.description),
+            Fait(clé: String(localized: "Ce qu'il lance", comment: "Libelle d'un fait mesure"), valeur: LecturePièceJointe.masqueUneCommande(f.description)),
             Fait(clé: String(localized: "Présent sur le disque", comment: "Libelle d'un fait mesure"), valeur: f.empreinte == "absent" ? String(localized: "non, il a disparu", comment: "Texte de Vigyl") : String(localized: "oui", comment: "Texte de Vigyl")),
             Fait(clé: String(localized: "Vu pour la première fois", comment: "Libelle d'un fait mesure"), valeur: Self.date(f.premièreVue)),
             Fait(clé: String(localized: "Dernière modification", comment: "Libelle d'un fait mesure"), valeur: Self.date(f.dernièreModification)),
@@ -617,20 +645,59 @@ final class Assistant {
         guard fm.fileExists(atPath: chemin) else { return manquant(String(localized: "emplacement du disque", comment: "Texte de Vigyl"), chemin) }
         let nom = (chemin as NSString).lastPathComponent
         let mesure = Ménage.partagé.mesures.first { $0.emplacement.id == chemin }
-        titre = mesure?.emplacement.nom ?? nom
-        explicationLocale = mesure?.emplacement.explication
+        let nettoyage = Nettoyage.partagé.élément(chemin)
+        titre = nettoyage?.titre ?? mesure?.emplacement.nom ?? nom
+        explicationLocale = nettoyage.map {
+            $0.raison + " " + String(localized: "Si tu le coches, il part à la corbeille : tu peux le remettre tant que tu ne l'as pas vidée.", comment: "Fiche d'un élément de Nettoyer")
+        } ?? mesure?.emplacement.explication
         var f: [Fait] = [
             Fait(clé: String(localized: "Emplacement", comment: "Libelle d'un fait mesure"), valeur: Self.court(chemin), lien: .fichier(chemin)),
         ]
         if let m = mesure {
             f.append(Fait(clé: String(localized: "Taille sur le disque", comment: "Libelle d'un fait mesure"), valeur: Octets.lisible(Int(clamping: m.octets))))
             f.append(Fait(clé: String(localized: "Fichiers", comment: "Libelle d'un fait mesure"), valeur: Nombre.lisible(m.fichiers)))
-            if let c = m.emplacement.commande {
-                f.append(Fait(clé: String(localized: "Commande de l'outil qui l'a rempli", comment: "Libelle d'un fait mesure"), valeur: c))
+        } else if let e = nettoyage {
+            f.append(Fait(clé: String(localized: "Taille sur le disque", comment: "Libelle d'un fait mesure"), valeur: Octets.lisible(Int(clamping: e.octets))))
+        } else if let e = Ménage.partagé.mesures.lazy.flatMap(\.enfants).first(where: { $0.chemin == chemin }) {
+            // Un sous dossier de « Où est ta place ».
+            f.append(Fait(clé: String(localized: "Taille sur le disque", comment: "Libelle d'un fait mesure"), valeur: Octets.lisible(Int(clamping: e.octets))))
+            if let d = e.écrit { f.append(Fait(clé: String(localized: "Dernière écriture", comment: "Libelle d'un fait mesure"), valeur: Self.date(d))) }
+        } else if let a = Ménage.partagé.applications.first(where: { $0.id == chemin }), let o = a.octets {
+            f.append(Fait(clé: String(localized: "Taille sur le disque", comment: "Libelle d'un fait mesure"), valeur: Octets.lisible(Int(clamping: o))))
+            if let d = a.ouverte { f.append(Fait(clé: String(localized: "Ouvert pour la dernière fois", comment: "Libelle d'un fait mesure"), valeur: Self.date(d))) }
+        }
+        // LA NATURE ET LES DATES. Lues sur la fiche du fichier, jamais dans son contenu. Pour un
+        // DOSSIER, aucune taille : macOS donne alors celle de sa fiche, quelques centaines d'octets,
+        // et le modèle la prenait pour le poids du dossier (défaut trouvé le 23 décembre 2026).
+        if let v = try? URL(fileURLWithPath: chemin).resourceValues(forKeys: [.isDirectoryKey, .localizedTypeDescriptionKey, .totalFileAllocatedSizeKey, .contentModificationDateKey]) {
+            if v.isDirectory != true {
+                if mesure == nil, nettoyage == nil, let t = v.totalFileAllocatedSize {
+                    f.append(Fait(clé: String(localized: "Taille sur le disque", comment: "Libelle d'un fait mesure"), valeur: Octets.lisible(t)))
+                }
+                if let n = v.localizedTypeDescription { f.append(Fait(clé: String(localized: "Nature", comment: "Libelle d'un fait mesure"), valeur: n)) }
+                if let o = AnalyseDeNettoyage.dernièreOuverture(chemin) {
+                    f.append(Fait(clé: String(localized: "Ouvert pour la dernière fois", comment: "Libelle d'un fait mesure"), valeur: Self.date(o)))
+                }
             }
-        } else if let taille = (try? fm.attributesOfItem(atPath: chemin))?[.size] as? Int {
-            // `try?` admis : une taille illisible laisse le fait absent, rien d'autre.
-            f.append(Fait(clé: String(localized: "Taille", comment: "Libelle d'un fait mesure"), valeur: Octets.lisible(taille)))
+            if let d = nettoyage?.dernièreÉcriture ?? (v.isDirectory == true ? nil : v.contentModificationDate) {
+                f.append(Fait(clé: String(localized: "Dernière écriture", comment: "Libelle d'un fait mesure"), valeur: Self.date(d)))
+            }
+        }
+        if let e = nettoyage {
+            f.append(Fait(clé: String(localized: "Pourquoi Nettoyer le propose", comment: "Libelle d'un fait mesure"), valeur: e.raison))
+            f.append(Fait(clé: String(localized: "L'avis de Vigyl", comment: "Libelle d'un fait mesure"), valeur: e.avis.titre + ". " + e.avis.explication))
+            if let id = e.identifiant { f.append(Fait(clé: String(localized: "Identifiant de l'app", comment: "Libelle d'un fait mesure"), valeur: id)) }
+            // 8 chemins au plus : une fiche se lit, et la liste entière est dans la page.
+            if e.chemins.count > 1 {
+                f.append(Fait(clé: String(localized: "Tous ses emplacements", comment: "Libelle d'un fait mesure"),
+                              valeur: e.chemins.prefix(8).map { "\($0.court) (\(Octets.lisible(Int(clamping: $0.octets))))" }.joined(separator: ", ")
+                                + (e.chemins.count > 8 ? String(localized: ", et \(e.chemins.count - 8) autres", comment: "Texte de Vigyl") : "")))
+            }
+            let gros = e.chemins.flatMap(\.gros).sorted { $0.octets > $1.octets }.prefix(5)
+            if !gros.isEmpty {
+                f.append(Fait(clé: String(localized: "Ses plus gros fichiers", comment: "Libelle d'un fait mesure"),
+                              valeur: gros.map { "\($0.nom) (\(Octets.lisible(Int(clamping: $0.octets))))" }.joined(separator: ", ")))
+            }
         }
         // Les noms du premier niveau : 20 au plus, les dossiers marqués d'une barre. Les cachés
         // comptent : un dossier de configuration commence souvent par un point.
@@ -650,9 +717,9 @@ final class Assistant {
         } catch {
             // Un fichier, pas un dossier : rien à lister.
         }
-        if let m = mesure, !m.gros.isEmpty {
+        if nettoyage == nil, let m = mesure, !m.gros.isEmpty {
             f.append(Fait(clé: String(localized: "Ses plus gros fichiers", comment: "Libelle d'un fait mesure"),
-                          valeur: m.gros.prefix(5).map { "\($0.nom) (\(Octets.lisible(Int(clamping: $0.octets))))" }.joined(separator: ", ")))
+                          valeur: m.gros.sorted { $0.octets > $1.octets }.prefix(5).map { "\(($0.chemin as NSString).lastPathComponent) (\(Octets.lisible(Int(clamping: $0.octets))))" }.joined(separator: ", ")))
         }
         // L'application du même nom, s'il y en a une : ~/pinokio et /Applications/Pinokio.app.
         let base = nom.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
@@ -691,7 +758,7 @@ final class Assistant {
         }
         titre = v.nom
         explicationLocale = v.reconnu
-            ? String(localized: "Au moins une base antivirus reconnaît ce fichier comme dangereux. Ne l'ouvre pas et ne le décompresse pas. Le mettre à la corbeille est sans risque. Les noms de menace ci dessous disent de quelle famille il s'agit.", comment: "Texte de Vigyl")
+            ? String(localized: "Au moins une base antivirus reconnaît ce fichier comme dangereux. Ne l'ouvre pas et ne le décompresse pas. Le mettre à la corbeille est sans risque. Les noms de menace ci-dessous disent de quelle famille il s'agit.", comment: "Texte de Vigyl")
             : String(localized: "Aucune des bases interrogées ne reconnaît ce fichier. Ce n'est pas une preuve qu'il est sûr : un fichier tout neuf n'est connu de personne. Sa signature et sa provenance comptent autant.", comment: "Texte de Vigyl")
         var f: [Fait] = [
             Fait(clé: String(localized: "Fichier", comment: "Libelle d'un fait mesure"), valeur: Self.court(v.chemin), lien: .fichier(v.chemin)),
@@ -763,16 +830,16 @@ final class Assistant {
             : String(localized: "\(secondes / 60) min", comment: "Étendue d'une médiane")
         var f: [Fait] = [
             Fait(clé: String(localized: "WindowServer maintenant", comment: "Libelle d'un fait mesure"), valeur: pc(r.windowServerCPU)
-                 + (r.windowServerMémoire.map { ", " + Octets.lisible($0) } ?? "")),
+                 + (r.windowServerMémoire.map { ", " + Octets.mémoire($0) } ?? "")),
             Fait(clé: String(localized: "WindowServer sur \(étendue)", comment: "Libelle d'un fait mesure"),
                  valeur: String(localized: "médiane \(pc(médiane)), pire \(pc(pire))", comment: "Texte de Vigyl")),
             Fait(clé: String(localized: "Processeur entier", comment: "Libelle d'un fait mesure"),
                  valeur: pc(r.cpuOccupé) + (r.charge.map { ", " + String(localized: "charge \($0.formatted(.number.precision(.fractionLength(1)).locale(Langue.locale))) pour \(SignauxPerformance.cœurs) cœurs", comment: "Tuile Performance") } ?? "")),
             Fait(clé: String(localized: "Mémoire", comment: "Tuile Performance"),
                  valeur: [String(localized: "pression \(r.pression.map(String.init) ?? "?") (1 normal, 2 avertissement, 4 critique)", comment: "Texte de Vigyl"),
-                          r.compressé.map { String(localized: "\(Octets.lisible(Int(clamping: $0))) compressés", comment: "Tuile Performance") },
-                          r.swapUtilisé.map { String(localized: "swap \(Octets.lisible(Int(clamping: $0)))", comment: "Tuile Performance") },
-                          SignauxPerformance.mémoireTotale > 0 ? String(localized: "\(Octets.lisible(Int(clamping: SignauxPerformance.mémoireTotale))) installés", comment: "Texte de Vigyl") : nil]
+                          r.compressé.map { String(localized: "\(Octets.mémoire(Int(clamping: $0))) compressés", comment: "Tuile Performance") },
+                          r.swapUtilisé.map { String(localized: "swap \(Octets.mémoire(Int(clamping: $0)))", comment: "Tuile Performance") },
+                          SignauxPerformance.mémoireTotale > 0 ? String(localized: "\(Octets.mémoire(Int(clamping: SignauxPerformance.mémoireTotale))) installés", comment: "Texte de Vigyl") : nil]
                     .compactMap { $0 }.joined(separator: ", ")),
             Fait(clé: String(localized: "Chaleur", comment: "Tuile Performance"),
                  valeur: String(localized: "état thermique \(r.thermique) (0 nominal, 3 critique)", comment: "Texte de Vigyl")),
@@ -787,16 +854,16 @@ final class Assistant {
             f.append(Fait(clé: String(localized: "WindowServer médian : 24 h avant le démarrage / 2 h après / dernière heure", comment: "Libelle d'un fait mesure"),
                           valeur: trois { $0.windowServer.map { "\(Int($0.rounded())) %" } }))
             f.append(Fait(clé: String(localized: "Mémoire de WindowServer médiane : 24 h avant / 2 h après / dernière heure", comment: "Libelle d'un fait mesure"),
-                          valeur: trois { $0.windowServerMémoire.map { Octets.lisible($0) } }))
+                          valeur: trois { $0.windowServerMémoire.map { Octets.mémoire($0) } }))
             f.append(Fait(clé: String(localized: "Mémoire compressée médiane : 24 h avant / 2 h après / dernière heure", comment: "Libelle d'un fait mesure"),
-                          valeur: trois { $0.compressé.map { Octets.lisible(Int(clamping: $0)) } }))
+                          valeur: trois { $0.compressé.map { Octets.mémoire(Int(clamping: $0)) } }))
         }
         if let photo = vigie.dernièrePhoto {
             let quand = Self.date(photo.date)
             f.append(Fait(clé: String(localized: "Plus lourds en processeur, \(quand)", comment: "Libelle d'un fait mesure"),
                           valeur: photo.parProcesseur.prefix(6).map { "\($0.nom) \(Int($0.cpu.rounded())) %" }.joined(separator: ", ")))
             f.append(Fait(clé: String(localized: "Plus lourds en mémoire, \(quand)", comment: "Libelle d'un fait mesure"),
-                          valeur: photo.parMémoire.prefix(6).map { "\($0.nom) \(Octets.lisible($0.mémoire))" }.joined(separator: ", ")))
+                          valeur: photo.parMémoire.prefix(6).map { "\($0.nom) \(Octets.mémoire($0.mémoire))" }.joined(separator: ", ")))
             if !photo.rapports.isEmpty {
                 f.append(Fait(clé: String(localized: "Rapports de macOS, 10 min avant", comment: "Libelle d'un fait mesure"),
                               valeur: photo.rapports.prefix(5).joined(separator: ", ")))
@@ -811,7 +878,7 @@ final class Assistant {
                 f.append(Fait(clé: String(localized: "Dernier ralentissement marqué à la main, \(Self.date(m.date))", comment: "Libelle d'un fait mesure"),
                               valeur: contexte + m.parProcesseur.prefix(5).map { "\($0.nom) \(Int($0.cpu.rounded())) %" }.joined(separator: ", ")
                                 + " ; " + String(localized: "mémoire : ", comment: "Texte de Vigyl")
-                                + m.parMémoire.prefix(5).map { "\($0.nom) \(Octets.lisible($0.mémoire))" }.joined(separator: ", ")))
+                                + m.parMémoire.prefix(5).map { "\($0.nom) \(Octets.mémoire($0.mémoire))" }.joined(separator: ", ")))
             }
         }
         f.append(Fait(clé: String(localized: "Ralentissements marqués à la main", comment: "Libelle d'un fait mesure"),
@@ -829,14 +896,14 @@ final class Assistant {
                                        String(localized: "processeur \(pc(r.cpuOccupé))", comment: "Texte de Vigyl"),
                                        r.charge.map { String(localized: "charge \($0.formatted(.number.precision(.fractionLength(1)).locale(Langue.locale))) pour \(SignauxPerformance.cœurs) cœurs", comment: "Tuile Performance") },
                                        String(localized: "pression mémoire \(r.pression.map(String.init) ?? "?") (1 normal, 2 avertissement, 4 critique)", comment: "Texte de Vigyl"),
-                                       r.swapUtilisé.map { String(localized: "swap \(Octets.lisible(Int(clamping: $0)))", comment: "Tuile Performance") },
+                                       r.swapUtilisé.map { String(localized: "swap \(Octets.mémoire(Int(clamping: $0)))", comment: "Tuile Performance") },
                                        String(localized: "état thermique \(r.thermique) (0 nominal, 3 critique)", comment: "Texte de Vigyl")]
                                 .compactMap { $0 }.joined(separator: ", ")))
             }
             g.append(Fait(clé: String(localized: "Plus lourds en processeur, \(quand)", comment: "Libelle d'un fait mesure"),
                           valeur: m.parProcesseur.map { "\($0.nom) \(Int($0.cpu.rounded())) %" }.joined(separator: ", ")))
             g.append(Fait(clé: String(localized: "Plus lourds en mémoire, \(quand)", comment: "Libelle d'un fait mesure"),
-                          valeur: m.parMémoire.map { "\($0.nom) \(Octets.lisible($0.mémoire))" }.joined(separator: ", ")))
+                          valeur: m.parMémoire.map { "\($0.nom) \(Octets.mémoire($0.mémoire))" }.joined(separator: ", ")))
             if !m.rapports.isEmpty {
                 g.append(Fait(clé: String(localized: "Rapports de macOS dans les 10 min avant, \(quand)", comment: "Libelle d'un fait mesure"),
                               valeur: m.rapports.prefix(8).joined(separator: ", ")))
@@ -859,7 +926,7 @@ final class Assistant {
             faits = []
             return
         }
-        func o(_ v: UInt64) -> String { Octets.lisible(Int(clamping: v)) }
+        func o(_ v: UInt64) -> String { Octets.mémoire(Int(clamping: v)) }
         let niveau: String = switch d.pressionNiveau {
         case 2: String(localized: "en avertissement", comment: "Niveau de pression mémoire de macOS")
         case 4: String(localized: "critique", comment: "Niveau de pression mémoire de macOS")
@@ -874,7 +941,7 @@ final class Assistant {
                 : String(localized: "Le plus urgent : \(d.alertes.count) alertes graves attendent sur l'accueil, la première est « \(première) ». Lis leurs cartes rouges et suis leur « Que faire » avant tout le reste.", comment: "Verdict du diagnostic"))
         }
         if d.mémoireManque {
-            v.append(String(localized: "La mémoire manque : macOS la dit \(niveau), pression à \(d.pressionPourCent.map { "\($0) %" } ?? "?"), et il ne reste que \(d.disponible.map(o) ?? "?") disponibles. Quitter une des applications les plus lourdes, proposées ci dessous, est ce qui aide vraiment.", comment: "Verdict du diagnostic"))
+            v.append(String(localized: "La mémoire manque : macOS la dit \(niveau), pression à \(d.pressionPourCent.map { "\($0) %" } ?? "?"), et il ne reste que \(d.disponible.map(o) ?? "?") disponibles. Quitter une des applications les plus lourdes, proposées ci-dessous, est ce qui aide vraiment.", comment: "Verdict du diagnostic"))
         }
         if let p = d.programmeQuiPrendLeProcesseur {
             v.append(String(localized: "\(p.nom) occupe le processeur à \(Int(p.cpu.rounded())) %. S'il ne travaille pas pour toi en ce moment, le quitter rend le Mac plus vif.", comment: "Verdict du diagnostic"))
@@ -883,7 +950,7 @@ final class Assistant {
             v.append(String(localized: "L'affichage sature : WindowServer, qui dessine toutes les fenêtres, est à \(Int(ws.rounded())) %, contre \(d.médianeWindowServer.map { "\(Int($0.rounded())) %" } ?? "?") d'habitude sur ce Mac. Les fenêtres peuvent saccader.", comment: "Verdict du diagnostic"))
         }
         if d.chaud {
-            v.append(String(localized: "Le Mac chauffe : macOS ralentit lui même le processeur pour refroidir.", comment: "Verdict du diagnostic"))
+            v.append(String(localized: "Le Mac chauffe : macOS ralentit lui-même le processeur pour refroidir.", comment: "Verdict du diagnostic"))
         }
         if let s = d.simulateurs {
             v.append(String(localized: "Des iPhone simulés sont encore allumés et prennent \(o(s.octets)).", comment: "Verdict du diagnostic"))
@@ -1013,7 +1080,7 @@ final class Assistant {
                           valeur: Self.court(paquet), lien: .fichier(paquet)))
         }
         if let a = arguments, a.count > 1 {
-            f.append(Fait(clé: String(localized: "Ligne de commande", comment: "Libelle d'un fait mesure"), valeur: a.joined(separator: " ")))
+            f.append(Fait(clé: String(localized: "Ligne de commande", comment: "Libelle d'un fait mesure"), valeur: LecturePièceJointe.masqueUneCommande(a.joined(separator: " "))))
         } else if arguments == nil {
             f.append(Fait(clé: String(localized: "Ce que Vigyl ne voit pas", comment: "Libelle d'un fait mesure"),
                           valeur: String(localized: "La ligne de commande de ce processus, faute de privilège. Vigyl le dit plutôt que d'afficher un vide qui ressemblerait à « rien à signaler ».", comment: "Texte de Vigyl"),
@@ -1070,8 +1137,8 @@ final class Assistant {
 
         titre = champ.map { String(localized: "\($0.titre.capitalized) de \(identifiant)", comment: "Titre : une colonne, de quelle application") } ?? identifiant
         explicationLocale = champ?.explication ?? (bloquéeParEmm
-            ? String(localized: "TU AS BLOQUÉ cette application. L'extension coupe ses nouvelles connexions. Les compteurs ci dessous continuent de monter tant que d'anciennes connexions vivent encore, et s'arrêtent ensuite : c'est ce qui permet de vérifier que la coupure tient vraiment.", comment: "Texte de Vigyl")
-            : String(localized: "Vigyl ne dit pas si une application est bonne ou mauvaise. Elle dit à QUI elle parle, combien, et depuis quand. La question utile est : est ce que tu reconnais cette application, et est ce que tu t'attendais à ce qu'elle parle à ces machines là.", comment: "Texte de Vigyl"))
+            ? String(localized: "TU AS BLOQUÉ cette application. L'extension coupe ses nouvelles connexions. Les compteurs ci-dessous continuent de monter tant que d'anciennes connexions vivent encore, et s'arrêtent ensuite : c'est ce qui permet de vérifier que la coupure tient vraiment.", comment: "Texte de Vigyl")
+            : String(localized: "Vigyl ne dit pas si une application est bonne ou mauvaise. Il dit à QUI elle parle, combien, et depuis quand. La question utile est : est-ce que tu reconnais cette application, et est-ce que tu t'attendais à ce qu'elle parle à ces machines là.", comment: "Texte de Vigyl"))
         décision = "D24"
 
         var f: [Fait] = [
@@ -1121,7 +1188,7 @@ final class Assistant {
         var trouvé: Correspondant?
         if let groupe = groupes.first(where: { $0.identifiantDePaquet == application }) {
             for é in groupe.membres {
-                if let c = é.correspondants[clé] { trouvé = c; break }
+                if let c = é.correspondants.values.first(where: { $0.id == clé }) { trouvé = c; break }
             }
             // Un correspondant peut avoir été fusionné entre plusieurs membres du groupe : la
             // rubrique affiche `correspondantsTriés`, qui fusionne, donc on l'interroge aussi.
@@ -1132,8 +1199,8 @@ final class Assistant {
         let nom = vigie.nomDHôte(adresse: c.adresse, port: c.port)
         titre = champ.map { String(localized: "\($0.titre.capitalized) de \(nom ?? c.extrémité)", comment: "Titre : une colonne, de quelle application") } ?? (nom ?? c.extrémité)
         explicationLocale = champ?.explication ?? (nom == nil
-            ? String(localized: "macOS n'a donné aucun nom pour cette machine, donc Vigyl affiche son adresse. Elle ne la devine pas et n'ouvre aucune connexion pour la trouver : un outil qui surveille les connexions n'en ouvre pas pour se renseigner.", comment: "Texte de Vigyl")
-            : String(localized: "Ce nom vient de macOS lui même, qui l'attache à la connexion au moment où elle s'ouvre. C'est un fait du système, pas une déduction de Vigyl.", comment: "Texte de Vigyl"))
+            ? String(localized: "macOS n'a donné aucun nom pour cette machine, donc Vigyl affiche son adresse. Il ne la devine pas et n'ouvre aucune connexion pour la trouver : un outil qui surveille les connexions n'en ouvre pas pour se renseigner.", comment: "Texte de Vigyl")
+            : String(localized: "Ce nom vient de macOS lui-même, qui l'attache à la connexion au moment où elle s'ouvre. C'est un fait du système, pas une déduction de Vigyl.", comment: "Texte de Vigyl"))
 
         var f: [Fait] = [
             Fait(clé: String(localized: "Application qui lui parle", comment: "Libelle d'un fait mesure"), valeur: application),
@@ -1199,32 +1266,4 @@ final class Assistant {
         }.joined(separator: "\n")
     }
 
-    var texteDuFil: String {
-        guard !fil.isEmpty else { return String(localized: "Le fil est vide.", comment: "Texte de Vigyl") }
-        var l: [String] = []
-        for c in fil {
-            l.append("# \(c.titre)")
-            if let e = c.explicationLocale { l.append("\n\(e)") }
-            if let d = c.décision { l.append(String(localized: "Décision : \(d)", comment: "Texte de Vigyl")) }
-            l.append(String(localized: "\n## Mesuré par Vigyl", comment: "Texte de Vigyl"))
-            l.append(contentsOf: c.faits.map { "- \($0.clé) : \($0.valeur)" })
-            if let g = c.glose {
-                l.append(String(localized: "\n## Dit par un modèle (\(g.modèle)), pas mesuré", comment: "Texte de Vigyl"))
-                l.append(g.phrase)
-            }
-            l.append(String(localized: "\n## Ce qui partirait vers un modèle pour ce sujet\n\(c.sujet.profilDeFuite)", comment: "Texte de Vigyl"))
-            l.append("\n---\n")
-        }
-        return l.joined(separator: "\n")
-    }
-
-    var texteCopiable: String {
-        var l = ["# \(titre)"]
-        if let e = explicationLocale { l.append("\n\(e)") }
-        if let d = décision { l.append(String(localized: "Décision : \(d)", comment: "Texte de Vigyl")) }
-        l.append(String(localized: "\n## Ce que Vigyl a mesuré", comment: "Texte de Vigyl"))
-        l.append(contentsOf: faits.map { "- \($0.clé) : \($0.valeur)" })
-        if let s = sujet { l.append(String(localized: "\n## Ce qui partirait vers un modèle en nuage\n\(s.profilDeFuite)", comment: "Texte de Vigyl")) }
-        return l.joined(separator: "\n")
-    }
 }

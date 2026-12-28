@@ -63,7 +63,7 @@ struct VueLog: View {
                 Text("Log de débogage").font(.headline)
                 Text("\(nombre) lignes").font(.caption).foregroundStyle(.secondary)
                 if !toutAfficher, nombre > Self.lignesDessinées {
-                    Button(String(localized: "Afficher les \(nombre) lignes", comment: "Bouton du log de débogage, au delà des 1 000 dernières")) { toutAfficher = true }
+                    Button(String(localized: "Afficher les \(nombre) lignes", comment: "Bouton du log de débogage, au-delà des 1 000 dernières")) { toutAfficher = true }
                         .buttonStyle(.link)
                         .font(.caption)
                         .help(String(localized: "Seules les \(Self.lignesDessinées) dernières sont dessinées. Copier prend toujours tout.", comment: "Aide du log de débogage"))

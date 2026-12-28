@@ -15,13 +15,19 @@ nonisolated enum Empreinte {
     /// SHA-256 d'un fichier, en hexadécimal minuscule, la forme qu'attendent VirusTotal et
     /// MalwareBazaar. Jette si le fichier n'est pas lisible.
     static func sha256(fichier chemin: String) throws -> String {
-        let poignée = try FileHandle(forReadingFrom: URL(fileURLWithPath: chemin))
-        defer { try? poignée.close() }
+        let f = open(chemin, O_RDONLY)
+        guard f >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        defer { close(f) }
+        // Hors du cache de macOS : vérifier 10 Go ne doit pas en chasser les fichiers des autres apps.
+        _ = fcntl(f, F_NOCACHE, 1)
+        let m = UnsafeMutableRawPointer.allocate(byteCount: morceau, alignment: 16_384)
+        defer { m.deallocate() }
         var contexte = SHA256()
         while true {
-            let bloc = try poignée.read(upToCount: morceau) ?? Data()
-            if bloc.isEmpty { break }
-            contexte.update(data: bloc)
+            let n = read(f, m, morceau)
+            if n < 0 { if errno == EINTR { continue }; throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+            if n == 0 { break }
+            contexte.update(bufferPointer: UnsafeRawBufferPointer(start: m, count: n))
         }
         return contexte.finalize().map { String(format: "%02x", $0) }.joined()
     }

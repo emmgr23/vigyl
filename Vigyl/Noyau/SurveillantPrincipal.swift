@@ -114,7 +114,7 @@ final class SurveillantPrincipal {
             }
             guard let (durée, jalons) = àDire else { return }
             let marques = jalons.isEmpty ? String(localized: "rien de marqué, sans doute le dessin SwiftUI", comment: "Figement sans étiquette") : jalons.joined(separator: ", ")
-            let mémoire = Self.empreinteDeVigyl().map { Octets.lisible(Int(clamping: $0)) } ?? "?"
+            let mémoire = Self.empreinteDeVigyl().map { Octets.mémoire(Int(clamping: $0)) } ?? "?"
             let texte = String(localized: "ACTEUR PRINCIPAL FIGÉ depuis \(Int(durée)) s, Vigyl ne répond plus : étiquettes posées pendant cette itération : \(marques) ; mémoire de Vigyl \(mémoire)", comment: "Trace du guetteur, écrite pendant un figement")
             self.surFigement?(texte)
         }

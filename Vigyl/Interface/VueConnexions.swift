@@ -21,7 +21,7 @@ struct VueConnexions: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 if let e = magasin.erreur {
-                    Label("Le fichier des connexions est illisible. Rien n'a été écrit par dessus : \(e)",
+                    Label("Tes connexions n'ont pas toutes pu être lues ou écrites : \(e)",
                           systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red).font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
@@ -62,7 +62,7 @@ struct VueConnexions: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Aucune connexion. C'est le réglage par défaut, et c'est voulu.", systemImage: "circle.slash")
                 .font(.callout)
-            Text("Sans modèle, Vigyl détecte exactement pareil : elle explique moins bien, elle ne voit pas moins. Une app de sécurité qui exigerait un service tiers aurait un capteur aveugle dès l'installation.")
+            Text("Sans modèle, Vigyl détecte exactement pareil : il explique moins bien, il ne voit pas moins. Une app de sécurité qui exigerait un service tiers aurait un capteur aveugle dès l'installation.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Un modèle branché ici EXPLIQUE, PROPOSE et TRADUIT. Il ne décide jamais : sa sortie n'est que du texte affiché, à côté des faits mesurés et jamais mélangée avec eux.")
@@ -79,7 +79,7 @@ struct VueConnexions: View {
     private var catalogue: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Ajouter une connexion").font(.headline)
-            Text("Ce sont des raccourcis de saisie, pas des dépendances. Vigyl ne parle à aucun de ces services tant que tu n'as pas créé la connexion et saisi ta clé toi même.")
+            Text("Ce sont des raccourcis de saisie, pas des dépendances. Vigyl ne parle à aucun de ces services tant que tu n'as pas créé la connexion et saisi ta clé toi-même.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(FournisseurIA.allCases) { f in
@@ -112,7 +112,7 @@ struct VueConnexions: View {
     }
 
     private func supprime(_ c: ConnexionIA) {
-        do { try magasin.supprime(c) } catch { refus = String(describing: error) }
+        do { try magasin.supprime(c) } catch { refus = error.localizedDescription }
     }
 }
 
@@ -306,7 +306,7 @@ private struct CarteConnexion: View {
                 }
             }
 
-            Text("Le compteur garde \(UsageConnexion.joursGardés) jours. Au delà, une journée sort du fichier et ne peut plus être affichée.")
+            Text("Le compteur garde \(UsageConnexion.joursGardés) jours. Au-delà, une journée sort du fichier et ne peut plus être affichée.")
                 .font(.caption2).foregroundStyle(.tertiary)
         }
     }

@@ -131,7 +131,7 @@ struct FeuilleConnexion: View {
 
                 Section("Plafond journalier") {
                     TextField("Nombre de requêtes par jour, vide = aucun", text: $plafondTexte)
-                    Text("C'est une garde de dépense, pas une garde de sécurité. Au delà du plafond, Vigyl n'appelle plus et le dit ; elle ne détecte pas moins pour autant.")
+                    Text("C'est une garde de dépense, pas une garde de sécurité. Au-delà du plafond, Vigyl n'appelle plus et le dit ; il ne détecte pas moins pour autant.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -234,7 +234,7 @@ struct FeuilleConnexion: View {
             }
             ferme()
         } catch {
-            erreur = String(describing: error)
+            erreur = error.localizedDescription
         }
     }
 

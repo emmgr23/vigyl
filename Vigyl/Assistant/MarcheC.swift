@@ -46,7 +46,6 @@ nonisolated enum MarcheC {
 
     enum Erreur: Error, LocalizedError {
         case adresseInvalide(String)
-        case fournisseurNonSupporté(String)
         case aucunModèleChoisi
         case plafondAtteint(Int)
         case http(Int, String)
@@ -57,14 +56,12 @@ nonisolated enum MarcheC {
         var errorDescription: String? {
             switch self {
             case .adresseInvalide(let u): String(localized: "Adresse inutilisable : « \(u) ».", comment: "Texte de Vigyl")
-            case .fournisseurNonSupporté(let n):
-                String(localized: "\(n) ne parle pas le format OpenAI des complétions. Utilise une connexion personnalisée vers une API compatible.", comment: "Texte de Vigyl")
             case .aucunModèleChoisi: String(localized: "Cette connexion n'a pas de modèle choisi. Modifie la et prends en un dans la liste.", comment: "Texte de Vigyl")
             case .plafondAtteint(let p): String(localized: "Plafond du jour atteint : \(p) requêtes. Les explications restent hors ligne jusqu'à minuit.", comment: "Texte de Vigyl")
             case .http(let code, let corps):
                 String(localized: "Le service a répondu \(code).", comment: "Texte de Vigyl") + (corps.isEmpty ? "" : " " + Self.messageLisible(corps))
             case .modèleIntrouvable(let modèle):
-                String(localized: "Le service ne connaît plus le modèle « \(modèle) ». Ouvre Modèles IA, modifie la connexion et choisis un modèle dans la liste.", comment: "Erreur 404 model_not_found")
+                String(localized: "Le service ne connaît plus le modèle « \(modèle) ». Ouvre Réglages, Modèles IA, modifie la connexion et choisis un modèle dans la liste.", comment: "Erreur 404 model_not_found")
             case .réponseIllisible(let détail): String(localized: "Réponse illisible : \(détail)", comment: "Texte de Vigyl")
             case .réponseVide: String(localized: "Le service a répondu, mais sans aucun texte.", comment: "Texte de Vigyl")
             }
@@ -206,23 +203,26 @@ nonisolated enum MarcheC {
     private static func poste(_ messages: [[String: String]], connexion: ConnexionIA,
                               clé: String, caractèresEnvoyés: Int,
                               libre: Bool = false) async throws -> Glose {
-        guard connexion.fournisseur != .claude else {
-            throw Erreur.fournisseurNonSupporté(connexion.fournisseur.nom)
-        }
         guard !connexion.modèle.isEmpty else { throw Erreur.aucunModèleChoisi }
 
-        let corps: [String: Any] = [
-            "model": connexion.modèle,
-            "temperature": température,
-            "messages": messages,
-        ]
+        // LA TEMPÉRATURE N'EST PAS POUR TOUS. La page « OpenAI SDK compatibility » d'Anthropic, lue le 27 décembre 2026 : ses
+        // modèles récents refusent (400) toute valeur sous 1. Son adresse /v1/chat/completions répond bien au format
+        // OpenAI (mesuré le même jour : 401 « authentication_error » sur une fausse clé), alors que Vigyl proposait
+        // Claude dans le catalogue puis refusait chaque question. Un autre service qui la refuse est redemandé sans elle.
+        var corps: [String: Any] = ["model": connexion.modèle, "messages": messages]
+        if connexion.fournisseur != .claude { corps["temperature"] = température }
         var requête = URLRequest(url: try adresse(connexion.urlAPI), timeoutInterval: délai)
         requête.httpMethod = "POST"
         requête.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if !clé.isEmpty { requête.setValue("Bearer " + clé, forHTTPHeaderField: "Authorization") }
         requête.httpBody = try JSONSerialization.data(withJSONObject: corps)
 
-        let (données, réponse) = try await URLSession.shared.data(for: requête)
+        var (données, réponse) = try await URLSession.shared.data(for: requête)
+        if (réponse as? HTTPURLResponse)?.statusCode == 400, corps["temperature"] != nil, String(data: données, encoding: .utf8)?.contains("temperature") == true {
+            corps["temperature"] = nil
+            requête.httpBody = try JSONSerialization.data(withJSONObject: corps)
+            (données, réponse) = try await URLSession.shared.data(for: requête)
+        }
         if let http = réponse as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             let corps = String(data: données, encoding: .utf8) ?? ""
             // Mesuré le 31 octobre 2026 chez Alter : 404 et « "code":"model_not_found" » pour
@@ -240,12 +240,28 @@ nonisolated enum MarcheC {
     /// monterait en carré. Trois tours suffisent à « et celui d'avant ? » sans payer l'historique
     /// entier à chaque fois.
     static let toursGardés = 3
+    /// 6 000 signes, deux pages : un message d'erreur collé avec sa question tient entier. À 1 000, la fin partait en silence.
+    static let questionMaximum = 6_000
+
+    /// S'AJOUTE À LA CONSIGNE quand la question porte sur un fichier ou un dossier. À part, pour ne pas
+    /// alourdir toutes les autres questions. Le danger visé : « efface sans crainte » sur un dossier
+    /// que le modèle devine à son nom.
+    static let consigneEffacement = String(localized: """
+    12. SI ON TE DEMANDE SI UN FICHIER OU UN DOSSIER PEUT ÊTRE EFFACÉ : dis d'abord ce que c'est, puis \
+    ce qui serait PERDU, puis ce qui se refait tout seul et à quel prix (une app plus lente au \
+    prochain lancement, un téléchargement de plusieurs gigaoctets). Finis par un avis net : tu \
+    l'effacerais, tu le garderais, ou tu irais regarder dedans avant. S'il peut contenir quelque chose \
+    que la personne a créé (projets, réglages, historiques, sauvegardes, clés), dis le en premier. Si \
+    tu ne reconnais pas ce que c'est, dis le et conseille de le garder : ne devine pas à partir du nom \
+    seul. Quand les éléments disent « Pourquoi Nettoyer le propose », renvoie à la case de Vigyl et à \
+    la corbeille, pas à une commande du Terminal.
+    """, comment: "Consigne ajoutée quand la question porte sur un fichier ou un dossier")
 
     static func répond(question: String, fiche: String?,
                        historique: [(rôle: String, texte: String)],
-                       pièceJointe: String? = nil,
+                       pièceJointe: String? = nil, complément: String? = nil,
                        connexion: ConnexionIA, clé: String) async throws -> Glose {
-        var messages: [[String: String]] = [["role": "system", "content": consigneConversation]]
+        var messages: [[String: String]] = [["role": "system", "content": consigneConversation + (complément.map { "\n" + $0 } ?? "")]]
         if let f = fiche {
             messages.append(["role": "user", "content": String(localized: "Ce que la machine affiche en ce moment :\n", comment: "Texte de Vigyl") + f])
         }
@@ -253,9 +269,9 @@ nonisolated enum MarcheC {
             messages.append(["role": tour.rôle, "content": String(tour.texte.prefix(1500))])
         }
         if let p = pièceJointe {
-            messages.append(["role": "user", "content": p + "\n\n" + String(question.prefix(1000))])
+            messages.append(["role": "user", "content": p + "\n\n" + String(question.prefix(questionMaximum))])
         } else {
-            messages.append(["role": "user", "content": String(question.prefix(1000))])
+            messages.append(["role": "user", "content": String(question.prefix(questionMaximum))])
         }
 
         let taille = messages.reduce(0) { $0 + ($1["content"]?.count ?? 0) }

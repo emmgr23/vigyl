@@ -35,7 +35,8 @@ nonisolated struct PièceJointe: Sendable, Equatable {
 }
 
 nonisolated enum LecturePièceJointe {
-    enum Erreur: Error, CustomStringConvertible {
+    enum Erreur: LocalizedError, CustomStringConvertible {
+        var errorDescription: String? { description }
         case lecture(String, String)
         case dossier(String)
         var description: String {
@@ -98,7 +99,10 @@ nonisolated enum LecturePièceJointe {
     /// une empreinte de 40 caractères hexadécimaux ressemble à une clé et sera masquée ; mieux
     /// vaut cacher une empreinte que montrer une clé. Limite connue : une phrase de récupération
     /// écrite seule sur une ligne, sans « seed » ni « mnemonic » devant, n'est pas reconnue.
-    static func masqueLesSecrets(_ texte: String) -> (String, Int) {
+    ///
+    /// `longuesSuites` : faux pour une ligne de commande, où une option de 32 lettres (« --disable-background-timer-throttling »)
+    /// n'est pas une clé. `masqueUneCommande` y applique sa propre règle.
+    static func masqueLesSecrets(_ texte: String, longuesSuites: Bool = true) -> (String, Int) {
         var t = texte
         var compte = 0
         func remplace(_ motif: String, garde: Int = 0) {
@@ -126,10 +130,31 @@ nonisolated enum LecturePièceJointe {
         //    auth, bearer, private, mnemonic, seed. 8 caractères au moins : « true » ou « 30 »
         //    ne sont pas des secrets.
         remplace(#"(?i)(?:api[_\-]?key|key|token|secret|password|passwd|pwd|auth(?:_?token|orization)?|bearer|private\w*|mnemonic|seed)["']?\s*[:=]\s*["']?([^\s"',;}{]{8,})"#, garde: 1)
+        // Un jeton annoncé par « Bearer », et le mot de passe écrit dans une adresse (https://nom:motdepasse@site).
+        remplace(#"(?i)\bbearer\s+([^\s"',;}{]{8,})"#, garde: 1)
+        remplace(#"://[^/\s:@]+:([^/\s@]+)@"#, garde: 1)
+        guard longuesSuites else { return (t, compte) }
         // 4. Les longues suites sans espace ni barre oblique : clés en hexadécimal ou en base64.
         //    32 caractères, la longueur d'une clé de 128 bits en hexadécimal.
         remplace(#"(?<![A-Za-z0-9+=_\-/.])[A-Za-z0-9+=_\-]{32,}(?![A-Za-z0-9+=_\-/.])"#)
         return (t, compte)
+    }
+
+    /// UNE LIGNE DE COMMANDE SANS SES SECRETS. macOS montre à tout le monde ce qu'on écrit après le nom d'un programme, et
+    /// certains y mettent une clé : « outil --token abc ». Ni le dossier d'incident ni un modèle ne doivent la recevoir.
+    /// Trois passes : les formes connues, la valeur qui SUIT une option au nom de secret, puis tout mot de 32 signes ou
+    /// plus qui mêle lettres et chiffres sans être une option ni un chemin.
+    static func masqueUneCommande(_ ligne: String) -> String {
+        var mots = masqueLesSecrets(ligne, longuesSuites: false).0.components(separatedBy: " ")
+        let secrets = ["token", "secret", "password", "passwd", "passphrase", "pwd", "apikey", "api-key", "api_key", "access-key", "private-key", "mnemonic", "seed"]
+        for i in mots.indices {
+            if i > 0, mots[i - 1].hasPrefix("-"), !mots[i].hasPrefix("-"), !mots[i].isEmpty,
+               secrets.contains(where: mots[i - 1].lowercased().hasSuffix) { mots[i] = masque; continue }
+            let m = mots[i]
+            if m.count >= 32, !m.hasPrefix("-"), m.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+=_-".contains($0)) }),
+               m.contains(where: \.isNumber), m.contains(where: \.isLetter) { mots[i] = masque }
+        }
+        return mots.joined(separator: " ")
     }
 
     /// La nature d'un fichier qui n'est pas du texte, par ses premiers octets.

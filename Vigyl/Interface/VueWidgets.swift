@@ -2,7 +2,7 @@
 //  Vigyl
 //
 //  Le même dessin sert trois fois : l'étiquette (`ÉtiquetteDeWidget`) dans la barre virtuelle,
-//  dans la vraie barre (rendue en image modèle) et sur la carte ; le panneau (`DétailDeWidget`)
+//  dans la vraie barre (rendue en image modèle) et sur la case ; le panneau (`DétailDeWidget`)
 //  au clic dans la vraie barre et ici, sous la barre virtuelle, pour le widget choisi.
 
 import AppKit
@@ -24,13 +24,42 @@ struct ÉtiquetteDeWidget: View {
     }
 
     private var c0: Color? { widgets.couleur(widget, 0).couleur }
-    private var c1: Color? { widgets.couleur(widget, 1).couleur }
+    private var c1: Color? { (widgets.niveau(widget) ?? widgets.couleur(widget, 1)).couleur }
+    private var sans: Bool { widgets.sansÉtiquette(widget) }
 
     @ViewBuilder private var contenu: some View {
+        switch widgets.forme(widget) {
+        case .chiffre: chiffre
+        case .courbe:
+            if [.processeur, .gpu, .mémoire].contains(widget) {
+                VStack(spacing: 0) {
+                    if !sans { Text(verbatim: sigle).font(.system(size: 8, weight: .bold)).foregroundStyle(Self.teinte(c0)) }
+                    courbe(hauteur: sans ? 15 : 11)
+                }
+            } else {
+                HStack(spacing: 4) {
+                    if !sans { Image(systemName: widget.symbole).font(.system(size: 12, weight: .semibold)).foregroundStyle(Self.teinte(c0)) }
+                    courbe(hauteur: 15)
+                }
+            }
+        case .lesDeux: HStack(spacing: 4) { chiffre; courbe(hauteur: 15) }
+        }
+    }
+
+    private var sigle: String { widget == .processeur ? "CPU" : widget == .gpu ? "GPU" : "MEM" }
+
+    /// 26 points de large : à peu près « 88% », pour que la barre ne s'allonge pas trop.
+    private func courbe(hauteur: CGFloat) -> some View {
+        let (v, plafond) = widgets.petiteCourbe(widget)
+        return PetiteCourbe(valeurs: v, plafond: plafond, couleur: c1 ?? .primary).padding(1).frame(width: 26, height: hauteur)
+            .background(Color.primary.opacity(0.13), in: .rect(cornerRadius: 3, style: .continuous))
+    }
+
+    @ViewBuilder private var chiffre: some View {
         switch widget {
-        case .processeur: Self.étiquetteEtValeur("CPU", widgets.processeur.map(Self.pc) ?? "…", c0, c1)
-        case .gpu: Self.étiquetteEtValeur("GPU", widgets.gpu.map(Self.pc) ?? "…", c0, c1)
-        case .mémoire: Self.étiquetteEtValeur("MEM", Self.partMémoire(widgets).map { "\($0)%" } ?? "…", c0, c1)
+        case .processeur: Self.étiquetteEtValeur(sans ? nil : "CPU", widgets.processeur.map(Self.pc) ?? "…", c0, c1)
+        case .gpu: Self.étiquetteEtValeur(sans ? nil : "GPU", widgets.gpu.map(Self.pc) ?? "…", c0, c1)
+        case .mémoire: Self.étiquetteEtValeur(sans ? nil : "MEM", Self.partMémoire(widgets).map { "\($0)%" } ?? "…", c0, c1)
         case .disque:
             let utilisé = zip2(widgets.disqueTotal, widgets.disqueLibre).map { Octets.lisible(Int(clamping: $0 - $1)) } ?? "…"
             let libre = widgets.disqueLibre.map { Octets.lisible(Int(clamping: $0)) } ?? "…"
@@ -42,26 +71,36 @@ struct ÉtiquetteDeWidget: View {
             Self.deuxLignes("↑ " + (widgets.envoi.map { Octets.débit($0) + "/s" } ?? "…"),
                             "↓ " + (widgets.réception.map { Octets.débit($0) + "/s" } ?? "…"),
                             gabarit: "↑ 888 KB/s", c0, c1)
-        case .chaleur: Self.icôneEtTexte("thermometer.medium", Self.motChaleur(widgets.chaleur, court: true), gabarit: nil, c0, c1)
+        // Sans capteur lisible, l'état donné par macOS, comme avant.
+        case .chaleur: Self.icôneEtTexte(sans ? nil : "thermometer.medium", widgets.degrés.map(Self.degrés) ?? (widgets.capteursLus ? Self.motChaleur(widgets.chaleur, court: true) : "…"), gabarit: Self.enFahrenheit ? "188°" : "88°", c0, c1)
+        case .ventilateurs: Self.icôneEtTexte(sans ? nil : "fan", widgets.capteurs.ventilateurs.map(\.tours).max().map { Nombre.lisible(Int($0.rounded())) } ?? "…", gabarit: "8 888", c0, c1)
+        case .énergie: Self.icôneEtTexte(sans ? nil : "bolt", widgets.capteurs.watts.map { "\(Int($0.rounded())) W" } ?? "…", gabarit: "88 W", c0, c1)
+        case .micro: Self.icôneEtTexte(sans ? nil : widgets.capteurs.micro.isEmpty ? "mic.slash" : "mic.fill", !widgets.microLu ? "…" : Self.motMicro(!widgets.capteurs.micro.isEmpty),
+                                       gabarit: Self.motMicro(true).count > Self.motMicro(false).count ? Self.motMicro(true) : Self.motMicro(false), c0, c1)
         case .batterie:
-            Self.icôneEtTexte(widgets.batterie?.enCharge == true ? "battery.100percent.bolt" : "battery.75percent",
+            Self.icôneEtTexte(sans ? nil : widgets.batterie?.enCharge == true ? "battery.100percent.bolt" : "battery.75percent",
                               widgets.batterie.map { "\($0.pourCent)%" } ?? "…", gabarit: "100%", c0, c1)
-        case .uptime: Self.icôneEtTexte("power", Self.durée(depuis: SignauxPerformance.démarrage()), gabarit: "88 h 88 min", c0, c1)
-        case .coupés: Self.icôneEtTexte("hand.raised.fill", Nombre.lisible(vigie.coupésAujourdhui), gabarit: "88 888", c0, c1)
-        case .premièresParoles: Self.icôneEtTexte("quote.bubble", "\(vigie.nombreDePremièresParolesAujourdhui)", gabarit: "888", c0, c1)
+        case .accessoires:
+            // Pâle quand il n'est pas là : c'est son dernier pourcentage, pas celui de maintenant.
+            let a = Accessoires.partagé, p = a.principal
+            Self.icôneEtTexte(sans ? nil : p?.symbole ?? "computermouse", p.map { "\($0.pourCent)%" } ?? "…", gabarit: "88%", c0, c1)
+                .opacity(p.map(a.estLà) ?? true ? 1 : 0.55)
+        case .uptime: Self.icôneEtTexte(sans ? nil : "power", Self.durée(depuis: SignauxPerformance.démarrage()), gabarit: "88 h 88 min", c0, c1)
+        case .coupés: Self.icôneEtTexte(sans ? nil : "hand.raised.fill", vigie.réseauMesuré ? Nombre.lisible(vigie.coupésAujourdhui) : "…", gabarit: "88 888", c0, c1)
+        case .premièresParoles: Self.icôneEtTexte(sans ? nil : "quote.bubble", vigie.réseauMesuré ? "\(vigie.nombreDePremièresParolesAujourdhui)" : "…", gabarit: "888", c0, c1)
         case .portefeuilles:
             let c = vigie.coffre
             let gardées = c?.apps.filter { $0.gardéeDepuis != nil }.count ?? 0
             let àVérifier = (c?.navigateurs.flatMap(\.extensions) ?? []).filter { $0.verdict != .officielle && $0.verdict != .reconnue }.count
-            Self.icôneEtTexte("bitcoinsign.circle", àVérifier > 0 ? "\(gardées) · \(àVérifier)" : "\(gardées)", gabarit: "88 · 88", c0, c1)
+            Self.icôneEtTexte(sans ? nil : "bitcoinsign.circle", c == nil ? "…" : àVérifier > 0 ? "\(gardées) · \(àVérifier)" : "\(gardées)", gabarit: "88 · 88", c0, c1)
         }
     }
 
     // Les trois formes d'iStat Menus, aux mêmes tailles : 8 et 12,5 points pour l'étiquette et la
     // valeur, 9,5 points sur deux lignes.
-    static func étiquetteEtValeur(_ é: String, _ v: String, _ c0: Color?, _ c1: Color?) -> some View {
+    static func étiquetteEtValeur(_ é: String?, _ v: String, _ c0: Color?, _ c1: Color?) -> some View {
         VStack(alignment: .center, spacing: -2) {
-            Text(verbatim: é).font(.system(size: 8, weight: .bold)).foregroundStyle(teinte(c0))
+            if let é { Text(verbatim: é).font(.system(size: 8, weight: .bold)).foregroundStyle(teinte(c0)) }
             stable(v, gabarit: "88%", calé: .center).font(.system(size: 12.5, weight: .semibold).monospacedDigit()).foregroundStyle(teinte(c1))
         }
     }
@@ -72,9 +111,9 @@ struct ÉtiquetteDeWidget: View {
         }
         .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
     }
-    static func icôneEtTexte(_ s: String, _ t: String, gabarit: String?, _ c0: Color?, _ c1: Color?) -> some View {
+    static func icôneEtTexte(_ s: String?, _ t: String, gabarit: String?, _ c0: Color?, _ c1: Color?) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: s).font(.system(size: 12, weight: .semibold)).foregroundStyle(teinte(c0))
+            if let s { Image(systemName: s).font(.system(size: 12, weight: .semibold)).foregroundStyle(teinte(c0)) }
             stable(t, gabarit: gabarit ?? t).font(.system(size: 12.5, weight: .semibold).monospacedDigit()).foregroundStyle(teinte(c1))
         }
     }
@@ -114,6 +153,18 @@ struct ÉtiquetteDeWidget: View {
         case .critical: VuePerformance.motChaleur(3)
         @unknown default: "…"
         }
+    }
+
+    /// En degrés du pays réglé sur le Mac : Celsius, ou Fahrenheit aux États Unis.
+    nonisolated static func degrés(_ c: Double) -> String {
+        "\(Int((enFahrenheit ? c * 9 / 5 + 32 : c).rounded()))°"
+    }
+    /// Le choix fait dans Réglages Système (Langue et région, Température) ; sinon, l'usage du pays.
+    nonisolated static var enFahrenheit: Bool {
+        UserDefaults.standard.string(forKey: "AppleTemperatureUnit").map { $0 == "Fahrenheit" } ?? (Locale.current.measurementSystem == .us)
+    }
+    static func motMicro(_ ouvert: Bool) -> String {
+        ouvert ? String(localized: "ouvert", comment: "Widget Micro, mot court") : String(localized: "au repos", comment: "Widget Micro, mot court")
     }
 
     static func durée(depuis d: Date?) -> String {
@@ -163,16 +214,56 @@ struct DétailDeWidget: View {
         case .disque: DétailDisque()
         case .mémoire: DétailMémoire()
         case .processeur: DétailProcesseur()
+        case .accessoires: DétailAccessoires()
         case .gpu:
             GrandChiffre(valeur: widgets.gpu.map(ÉtiquetteDeWidget.pc) ?? "…", légende: String(localized: "Processeur graphique occupé", comment: "Widget GPU"), couleur: Thème.violet)
             PetiteCourbe(valeurs: widgets.courbeGPU, couleur: Thème.violet).frame(height: 40)
-            Note(texte: String(localized: "Les deux dernières minutes, une lecture toutes les 2 secondes.", comment: "Widget de la barre de menus"))
+            Note(texte: String(localized: "Les \(Widgets.historique) dernières lectures, une toutes les \(widgets.cadence) s.", comment: "Widget de la barre de menus"))
             DétailGPUParApp()
         case .chaleur:
-            GrandChiffre(valeur: ÉtiquetteDeWidget.motChaleur(widgets.chaleur), légende: String(localized: "État thermique donné par macOS", comment: "Widget Chaleur"), couleur: widgets.chaleur.rawValue >= 2 ? Thème.orange : Thème.vert)
-            Note(texte: widgets.chaleur.rawValue >= 2
-                 ? String(localized: "macOS réduit les performances pour refroidir le Mac.", comment: "Widget Chaleur")
-                 : String(localized: "macOS ne réduit pas les performances pour refroidir. Il donne un état, pas une température.", comment: "Widget Chaleur"))
+            let k = widgets.capteurs
+            if k.processeur == nil, k.gpu == nil {
+                GrandChiffre(valeur: ÉtiquetteDeWidget.motChaleur(widgets.chaleur), légende: String(localized: "État thermique donné par macOS", comment: "Widget Chaleur"), couleur: widgets.chaleur.rawValue >= 2 ? Thème.orange : Thème.vert)
+                Note(texte: String(localized: "Ce Mac ne donne pas ses degrés à Vigyl.", comment: "Widget Température"))
+            } else {
+                HStack {
+                    GrandChiffre(valeur: k.processeur.map(ÉtiquetteDeWidget.degrés) ?? "…", légende: String(localized: "Processeur", comment: "Panneau de la barre, cellule"), couleur: Thème.orange)
+                    GrandChiffre(valeur: k.gpu.map(ÉtiquetteDeWidget.degrés) ?? "…", légende: "GPU", couleur: Thème.violet)
+                }
+                PetiteCourbe(valeurs: widgets.courbeTempérature, plafond: 110, couleur: Thème.orange).frame(height: 40)
+                HStack {
+                    GrandChiffre(valeur: k.stockage.map(ÉtiquetteDeWidget.degrés) ?? "…", légende: String(localized: "Stockage", comment: "Widget Température"), couleur: Thème.bleu)
+                    GrandChiffre(valeur: k.batterie.map(ÉtiquetteDeWidget.degrés) ?? "…", légende: String(localized: "Batterie", comment: "Widget de la barre de menus"), couleur: Thème.vert)
+                }
+                Note(texte: (widgets.chaleur.rawValue >= 2
+                     ? String(localized: "macOS réduit les performances pour refroidir le Mac.", comment: "Widget Chaleur")
+                     : String(localized: "macOS ne ralentit pas le Mac pour le refroidir.", comment: "Widget Température"))
+                     + " " + String(localized: "Processeur et GPU : la moyenne de leurs capteurs.", comment: "Widget Température"))
+            }
+        case .ventilateurs:
+            let l = widgets.capteurs.ventilateurs
+            if l.isEmpty {
+                Note(texte: widgets.capteursLus ? String(localized: "Aucun ventilateur sur ce Mac.", comment: "Widget Ventilateurs") : String(localized: "Mesure en cours…", comment: "Widget de la barre de menus"))
+            } else {
+                HStack {
+                    ForEach(Array(l.enumerated()), id: \.offset) { n, v in
+                        GrandChiffre(valeur: Nombre.lisible(Int(v.tours.rounded())), légende: v.maximum > 0
+                                     ? String(localized: "Ventilateur \(n + 1), \(Int((v.tours / v.maximum * 100).rounded()))%", comment: "Widget Ventilateurs ; la part de sa vitesse maximale")
+                                     : String(localized: "Ventilateur \(n + 1)", comment: "Widget Ventilateurs"), couleur: Thème.sarcelle)
+                    }
+                }
+                Note(texte: String(localized: "En tours par minute. Vigyl les lit, macOS les règle.", comment: "Widget Ventilateurs"))
+            }
+        case .énergie:
+            GrandChiffre(valeur: widgets.capteurs.watts.map { "\(Int($0.rounded())) W" } ?? "…", légende: String(localized: "Tout le Mac", comment: "Widget Consommation"), couleur: Thème.ambre)
+            PetiteCourbe(valeurs: widgets.courbeWatts, plafond: max(60, widgets.courbeWatts.max() ?? 0), couleur: Thème.ambre).frame(height: 40)
+            Note(texte: String(localized: "Les \(Widgets.historique) dernières lectures, une toutes les \(widgets.cadence) s.", comment: "Widget de la barre de menus"))
+        case .micro:
+            let qui = widgets.quiÉcoute
+            GrandChiffre(valeur: !widgets.microLu ? "…" : qui.isEmpty ? String(localized: "Personne n'écoute", comment: "Widget Micro") : qui.formatted(.list(type: .and)),
+                         légende: qui.isEmpty ? String(localized: "Aucune app ne tient le micro", comment: "Widget Micro") : String(localized: "Tient le micro ouvert", comment: "Widget Micro"),
+                         couleur: qui.isEmpty ? Thème.vert : Thème.orange)
+            Note(texte: String(localized: "Relu toutes les \(widgets.cadence) s. Vigyl n'ouvre pas le micro et n'entend rien.", comment: "Widget Micro"))
         case .batterie:
             if let b = widgets.batterie {
                 HStack {
@@ -189,18 +280,18 @@ struct DétailDeWidget: View {
                 Note(texte: String(localized: "Démarré le \(d.formatted(date: .long, time: .shortened)).", comment: "Widget Allumé depuis"))
             }
         case .coupés:
-            GrandChiffre(valeur: Nombre.lisible(vigie.coupésAujourdhui), légende: String(localized: "Flux coupés par tes règles depuis minuit", comment: "Widget de la barre de menus"), couleur: Thème.rouge)
+            GrandChiffre(valeur: vigie.réseauMesuré ? Nombre.lisible(vigie.coupésAujourdhui) : "…", légende: String(localized: "Flux coupés par tes règles depuis minuit", comment: "Widget de la barre de menus"), couleur: Thème.rouge)
             Note(texte: String(localized: "\(vigie.règlesNarc.applicationsBloquées.count) applications bloquées par toi.", comment: "Widget de la barre de menus ; accordé au pluriel par le catalogue"))
         case .premièresParoles:
-            GrandChiffre(valeur: "\(vigie.nombreDePremièresParolesAujourdhui)", légende: String(localized: "Apps qui ont parlé pour la première fois aujourd'hui", comment: "Widget de la barre de menus"), couleur: Thème.ambre)
+            GrandChiffre(valeur: vigie.réseauMesuré ? "\(vigie.nombreDePremièresParolesAujourdhui)" : "…", légende: String(localized: "Apps qui ont parlé pour la première fois aujourd'hui", comment: "Widget de la barre de menus"), couleur: Thème.ambre)
             Note(texte: String(localized: "Elles sont marquées « 1re fois » dans la rubrique Réseau.", comment: "Widget de la barre de menus"))
         case .portefeuilles:
             let c = vigie.coffre
             let gardées = c?.apps.filter { $0.gardéeDepuis != nil }.count ?? 0
             let àVérifier = (c?.navigateurs.flatMap(\.extensions) ?? []).filter { $0.verdict != .officielle && $0.verdict != .reconnue }.count
             HStack {
-                GrandChiffre(valeur: "\(gardées)", légende: String(localized: "Sous garde", comment: "Widget Portefeuilles"), couleur: Thème.vert)
-                GrandChiffre(valeur: "\(àVérifier)", légende: String(localized: "Extensions à vérifier", comment: "Widget Portefeuilles"), couleur: àVérifier > 0 ? Thème.orange : Thème.vert)
+                GrandChiffre(valeur: c == nil ? "…" : "\(gardées)", légende: String(localized: "Sous garde", comment: "Widget Portefeuilles"), couleur: Thème.vert)
+                GrandChiffre(valeur: c == nil ? "…" : "\(àVérifier)", légende: String(localized: "Extensions à vérifier", comment: "Widget Portefeuilles"), couleur: àVérifier > 0 ? Thème.orange : Thème.vert)
             }
         }
     }
@@ -401,12 +492,12 @@ private struct DétailDisque: View {
             ZStack {
                 Circle().stroke(Color.primary.opacity(0.08), lineWidth: 7)
                 Circle().trim(from: 0, to: part).stroke(part > 0.9 ? Thème.orange : Thème.bleu, style: StrokeStyle(lineWidth: 7, lineCap: .round)).rotationEffect(.degrees(-90))
-                Text(verbatim: "\(Int((part * 100).rounded()))%").font(.system(size: 14, weight: .semibold).monospacedDigit())
+                Text(verbatim: total > 0 ? "\(Int((part * 100).rounded()))%" : "…").font(.system(size: 14, weight: .semibold).monospacedDigit())
             }
             .frame(width: 60, height: 60)
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(Octets.lisible(Int(libre))) libres").font(.system(size: 18, weight: .semibold))
-                Text("\(Octets.lisible(Int(total - libre))) utilisés sur \(Octets.lisible(Int(total)))").font(.system(size: 12.5)).foregroundStyle(Thème.texteSecondaire)
+                Text(total > 0 ? String(localized: "\(Octets.lisible(Int(libre))) libres", comment: "Widget Disque") : String(localized: "Mesure en cours…", comment: "Widget de la barre de menus")).font(.system(size: 18, weight: .semibold))
+                if total > 0 { Text("\(Octets.lisible(Int(total - libre))) utilisés sur \(Octets.lisible(Int(total)))").font(.system(size: 12.5)).foregroundStyle(Thème.texteSecondaire) }
             }
         }
         HStack {
@@ -442,7 +533,7 @@ private struct DétailMémoire: View {
         let total = SignauxPerformance.mémoireTotale
         HStack {
             GrandChiffre(valeur: ÉtiquetteDeWidget.partMémoire(widgets).map { "\($0)%" } ?? "…",
-                         légende: String(localized: "Utilisée · \(Octets.lisible(Int(clamping: widgets.mémoireUtilisée ?? 0))) sur \(Octets.lisible(Int(clamping: total)))", comment: "Widget Mémoire"),
+                         légende: String(localized: "Utilisée · \(Octets.mémoire(Int(clamping: widgets.mémoireUtilisée ?? 0))) sur \(Octets.mémoire(Int(clamping: total)))", comment: "Widget Mémoire"),
                          couleur: Thème.bleu)
             GrandChiffre(valeur: VuePerformance.motPression(widgets.pression), légende: String(localized: "Pression", comment: "Carte Mémoire de l'accueil"),
                          couleur: (widgets.pression ?? 1) >= 2 ? Thème.orange : Thème.vert)
@@ -453,12 +544,12 @@ private struct DétailMémoire: View {
                       vide: String(localized: "Mesure en cours…", comment: "Widget de la barre de menus")) { g in
                 if g.simulateurs {
                     // Comme l'onglet Mémoire de l'œil : les simulateurs s'éteignent par `simctl`.
-                    LigneApp(nom: g.nom, cheminPaquet: g.cheminPaquet, valeur: Octets.lisible(Int(clamping: g.octets)),
+                    LigneApp(nom: g.nom, cheminPaquet: g.cheminPaquet, valeur: Octets.mémoire(Int(clamping: g.octets)),
                              geste: String(localized: "Éteindre", comment: "Panneau de la barre, geste"), symbole: "power.circle",
                              aide: String(localized: "Éteindre tous les iPhone et iPad simulés, ceux du Simulateur et ceux des aperçus d'Xcode. Clique une seconde fois pour confirmer.", comment: "Panneau de la barre, aide"),
                              agit: { Task { await lecture.mémoire.éteintLesSimulateurs(g) } })
                 } else {
-                    LigneApp(nom: g.nom, cheminPaquet: g.cheminPaquet, valeur: Octets.lisible(Int(clamping: g.octets)),
+                    LigneApp(nom: g.nom, cheminPaquet: g.cheminPaquet, valeur: Octets.mémoire(Int(clamping: g.octets)),
                              geste: String(localized: "Quitter", comment: "Panneau de la barre, geste"), symbole: "xmark.circle",
                              aide: String(localized: "Quitter cette application, comme ⌘Q : elle peut te demander d'enregistrer. Clique une seconde fois pour confirmer.", comment: "Panneau de la barre, aide"),
                              agit: (g.pidApplication != nil && g.pidApplication != getpid()) ? { lecture.mémoire.quitte(g) } : nil)
@@ -501,176 +592,195 @@ private struct DétailProcesseur: View {
 struct VueWidgets: View {
     @Environment(Widgets.self) private var widgets
     @Environment(Vigie.self) private var vigie
-    /// Le widget dont le panneau s'affiche sous la barre virtuelle.
-    @State private var choisi: WidgetDeBarre = .réseau
+    /// Le widget choisi : il se règle sous les cases, son panneau est à droite.
+    @State private var choisi: WidgetDeBarre
     @State private var survolDeLaBarre = false
-    /// Le widget dont le réglage des couleurs est ouvert.
-    @State private var couleursDe: WidgetDeBarre?
+    init(choisi: WidgetDeBarre = .processeur) { _choisi = State(initialValue: choisi) }
+    private var icônes: IcônesDeLaBarre { .partagé }
+    private var photo: PhotoDeLaBarre { .partagé }
+    /// L'écran où est la fenêtre : c'est sa barre qu'on montre.
+    @State private var écran: NSScreen?
+    @State private var explique = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Widgets").font(.system(size: 30, weight: .semibold)).foregroundStyle(Thème.texte)
-                    Text("Ce que Vigyl met dans ta barre de menus. Glisse un widget dans la barre pour l'ajouter, hors de la barre pour le retirer, sur un autre pour le placer avant lui. Dans la vraie barre, clique un widget pour son détail, clique ailleurs pour le fermer. Un clic droit ouvre le menu, avec Nettoyer.")
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(Rubrique.widgets.titre).font(.system(size: 30, weight: .semibold)).foregroundStyle(Thème.texte)
+                    Text("Glisse les icônes de tes apps, coche tes widgets.")
                         .font(.system(size: 15)).foregroundStyle(Thème.texteSecondaire)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                // DEUX COLONNES : à gauche ce qu'on choisit, à droite le widget choisi, à la largeur du vrai
+                // panneau (380 points). Sa hauteur change sans déplacer la gauche.
+                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 7) { aperçu; légendeDeLAperçu }
+                VueIcônesDeLaBarre()
+                CarteDAirDrop()
                 HStack(alignment: .top, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 26) {
-                        barreVirtuelle
-                        bibliothèque(.système, titre: String(localized: "Système", comment: "Rubrique Widgets"),
-                                     précision: String(localized: "ce que montre iStat Menus, lu par Vigyl", comment: "Rubrique Widgets"))
-                        bibliothèque(.vigyl, titre: "Vigyl", précision: String(localized: "ce que seul Vigyl sait", comment: "Rubrique Widgets"))
-                    }
+                    VStack(alignment: .leading, spacing: 16) { cases; personnalisation }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 10) {
-                        ÉtiquetteDeSection(titre: String(localized: "Au clic", comment: "Rubrique Widgets"),
-                                           précision: choisi.titre)
-                        DétailDeWidget(widget: choisi)
-                            .id(choisi)
-                            .background(Thème.carte, in: .rect(cornerRadius: 14, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Thème.liseréFort))
-                        Text("Clique un widget de la barre, ou « Voir le panneau » sur une carte, pour voir le sien.")
-                            .font(.system(size: 12)).foregroundStyle(Thème.texteTertiaire)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(width: 380)
+                    DétailDeWidget(widget: choisi).id(choisi).frame(width: 380).surfaceDeCarte(rayon: 14)
+                }
                 }
             }
             .padding(28)
+            .background(ÉcranDeLaFenêtre(écran: $écran))
+            .onAppear { widgets.pageOuverte = true; photo.prends(écran) }
+            .onChange(of: écran) { photo.prends(écran) }
+            // Après chaque changement, une fois la barre posée : 1,2 s, pour un glissement de 0,7 (mesuré).
+            .onChange(of: icônes.affichées.map(\.id)) { photo.prends(écran, délai: 1.2) }
+            .onChange(of: widgets.placés) { photo.prends(écran, délai: 1.2) }
+            .onChange(of: widgets.espacement) { photo.prends(écran, délai: 1.2) }
+            .onChange(of: widgets.couleurs) { photo.prends(écran, délai: 1.2) }
+            .onChange(of: widgets.réglages) { photo.prends(écran, délai: 1.2) }
+            .onChange(of: Accessoires.partagé.choisi) { photo.prends(écran, délai: 1.2) }
+            .onDisappear { widgets.pageOuverte = false }
             .frame(maxWidth: 1440, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
     }
 
+    // MARK: L'aperçu de la barre
+
+    @ViewBuilder private var aperçu: some View {
+        if let i = photo.image {
+            Image(nsImage: i).frame(maxWidth: .infinity, alignment: .trailing).clipped()
+                .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(survolDeLaBarre ? Thème.bleu : Thème.liseréFort, lineWidth: survolDeLaBarre ? 1.5 : 1))
+                .contentShape(.rect)
+                .dropDestination(for: String.self) { ids, _ in reçoit(ids) } isTargeted: { survolDeLaBarre = $0 }
+                .accessibilityLabel(Text("Photo de ta barre de menus"))
+        } else { barreVirtuelle }
+    }
+
+    private var légendeDeLAperçu: some View {
+        HStack(spacing: 12) {
+            if photo.image != nil, let d = photo.prise {
+                Text("Ta vraie barre, photo de \(d.formatted(date: .omitted, time: .shortened))").foregroundStyle(Thème.texteTertiaire)
+                Button("Refaire") { photo.prends(écran) }
+                Button("Revenir au dessin") { withAnimation(.snappy) { photo.revientAuDessin() } }
+            } else if photo.attendLeDroit {
+                Text("Autorise Vigyl dans Enregistrement de l'écran, puis quitte et rouvre Vigyl.").foregroundStyle(Thème.orange)
+                Button("Ouvrir Réglages Système") {
+                    if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(u) }
+                }
+                Button("Annuler") { photo.revientAuDessin() }
+            } else {
+                Text("Dessinée par Vigyl : les apps sont rangées par nom.").foregroundStyle(Thème.texteTertiaire)
+                Button("Montrer la vraie…") { explique = true }
+                    .popover(isPresented: $explique, arrowEdge: .bottom) { explication }
+            }
+            Spacer()
+        }
+        .buttonStyle(.plain).foregroundStyle(Thème.bleu).font(.system(size: 12)).padding(.leading, 4)
+    }
+
+    private var explication: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Montrer ta vraie barre").font(.system(size: 13, weight: .semibold)).foregroundStyle(Thème.texte)
+            Text("macOS ne donne le dessin et la place des icônes que par une photo de l'écran. Il faut donc autoriser Vigyl dans « Enregistrement de l'écran », un droit qui permet à une app de voir tout l'écran.")
+            Text("Vigyl ne prend que la bande de la barre, quand cette page s'ouvre et quand tu changes quelque chose. La photo reste en mémoire, elle n'est ni enregistrée ni envoyée. macOS peut montrer son signal d'enregistrement à ce moment là.")
+            HStack {
+                Spacer()
+                Button("Pas maintenant") { explique = false }.buttonStyle(.neutrePetit)
+                Button("Continuer") { explique = false; photo.demande(écran) }.buttonStyle(.plein)
+            }
+        }
+        .font(.system(size: 12.5)).foregroundStyle(Thème.texteSecondaire).fixedSize(horizontal: false, vertical: true)
+        .padding(18).frame(width: 380)
+    }
+
+    private func reçoit(_ ids: [String]) -> Bool {
+        guard let id = ids.first else { return false }
+        if let glissé = WidgetDeBarre(rawValue: id) { withAnimation(.snappy) { widgets.place(glissé) }; return true }
+        guard let a = icônes.lignes.first(where: { $0.id == id }), a.choix != .visible else { return false }
+        withAnimation(.snappy) { icônes.choisis(a, .visible) }
+        return true
+    }
+
     // MARK: La barre virtuelle
 
     private var barreVirtuelle: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ÉtiquetteDeSection(titre: String(localized: "Ta barre de menus", comment: "Rubrique Widgets"),
-                               précision: String(localized: "le côté droit de la vraie barre, dans le même ordre", comment: "Rubrique Widgets"))
-            ZStack(alignment: .top) {
-                LinearGradient(colors: [Color(red: 0.23, green: 0.37, blue: 0.70), Color(red: 0.36, green: 0.23, blue: 0.56), Color(red: 0.11, green: 0.12, blue: 0.20)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                HStack(spacing: 4) {
-                    Image(systemName: "apple.logo").font(.system(size: 14))
-                    Text(verbatim: "Vigyl").font(.system(size: 13, weight: .bold)).padding(.leading, 10)
-                    Spacer(minLength: 20)
-                    Image(systemName: "eye").font(.system(size: 13, weight: .semibold)).padding(.leading, 7)
-                        // Groupé avec les widgets, l'œil suit le même écart qu'eux (4 : celui de la rangée).
-                        .padding(.trailing, widgets.avecLŒil ? écartVirtuel - 4 : 7)
-                        .help("L'œil de Vigyl, toujours dans la barre")
-                    HStack(spacing: écartVirtuel) {
-                    ForEach(widgets.placés) { w in
-                        Button { choisi = w } label: {
-                            ÉtiquetteDeWidget(widget: w, widgets: widgets, vigie: vigie)
-                                .background {
-                                    RoundedRectangle(cornerRadius: 5).fill(choisi == w ? Color.white.opacity(0.22) : .clear).padding(.horizontal, -3)
-                                }
-                        }
-                        .buttonStyle(.plain)
-                        .draggable(w.rawValue) { ÉtiquetteDeWidget(widget: w, widgets: widgets, vigie: vigie).padding(6).background(Color(white: 0.18), in: .rect(cornerRadius: 7)) }
-                        .dropDestination(for: String.self) { ids, _ in
-                            guard let id = ids.first, let glissé = WidgetDeBarre(rawValue: id), glissé != w else { return false }
-                            withAnimation(.snappy) { widgets.place(glissé, avant: w) }
-                            return true
-                        }
-                        .help(String(localized: "\(w.titre) : glisse sur le côté pour le déplacer, hors de la barre pour le retirer", comment: "Rubrique Widgets"))
+        HStack(spacing: 4) {
+            Image(systemName: "apple.logo").font(.system(size: 14)).padding(.trailing, 16)
+            // Trop d'icônes : celles de gauche disparaissent, comme dans la vraie barre.
+            HStack(spacing: 9) {
+                ForEach(icônes.affichées) { a in
+                    Group {
+                        if let s = a.symbole { Image(systemName: s).font(.system(size: 13, weight: .medium)) }
+                        else { Image(nsImage: IcônesDeLaBarre.image(a.chemin)).resizable().interpolation(.high).frame(width: 18, height: 18) }
                     }
-                    }
-                    .padding(.trailing, 6)
-                    // La place de dépôt au bout de la barre.
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(Color.white.opacity(survolDeLaBarre ? 0.9 : 0.45), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
-                        .background(Color.white.opacity(survolDeLaBarre ? 0.18 : 0.06), in: .rect(cornerRadius: 6))
-                        .frame(width: 64, height: 22)
-                        .dropDestination(for: String.self) { ids, _ in
-                            guard let id = ids.first, let glissé = WidgetDeBarre(rawValue: id) else { return false }
-                            withAnimation(.snappy) { widgets.place(glissé) }
-                            return true
-                        } isTargeted: { survolDeLaBarre = $0 }
-                    HStack(spacing: 14) {
-                        Image(systemName: "wifi")
-                        Image(systemName: "switch.2")
-                        Text(Date.now.formatted(date: .omitted, time: .shortened)).font(.system(size: 13, weight: .medium))
-                    }
-                    .font(.system(size: 14))
-                    .padding(.leading, 10)
+                    .draggable(a.id).help(a.nom).transition(.scale.combined(with: .opacity))
                 }
-                .foregroundStyle(.white)
-                .environment(\.colorScheme, .dark)
-                .padding(.horizontal, 14)
-                .frame(height: 30)
-                .background(.black.opacity(0.28))
             }
-            .frame(height: 120)
-            .clipShape(.rect(cornerRadius: Thème.rayon, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Thème.rayon, style: .continuous).strokeBorder(Thème.liseré))
-            HStack(spacing: 18) {
-                Label(String(localized: "\(widgets.placés.count) widgets dans la barre", comment: "Rubrique Widgets ; accordé au pluriel par le catalogue"), systemImage: "menubar.rectangle")
-                Label(String(localized: "Relu toutes les 2 s, sans aucun privilège", comment: "Rubrique Widgets"), systemImage: "clock")
-                Spacer()
-                Button(String(localized: "Revenir à la barre par défaut", comment: "Rubrique Widgets")) { withAnimation(.snappy) { widgets.remetParDéfaut() } }
-                    .buttonStyle(.neutre)
+            .fixedSize().frame(maxWidth: .infinity, alignment: .trailing).clipped()
+            .animation(.snappy, value: icônes.affichées.map(\.id))
+            .padding(.trailing, 4)
+            Image(systemName: "eye").font(.system(size: 13, weight: .semibold)).padding(.leading, 7)
+                // Groupé avec les widgets, l'œil suit le même écart qu'eux (4 : celui de la rangée).
+                .padding(.trailing, widgets.avecLŒil ? écartVirtuel - 4 : 7)
+                .help("L'œil de Vigyl, toujours dans la barre")
+            HStack(spacing: écartVirtuel) {
+                ForEach(widgets.placés) { w in
+                    Button { choisi = w } label: {
+                        ÉtiquetteDeWidget(widget: w, widgets: widgets, vigie: vigie)
+                            .background { RoundedRectangle(cornerRadius: 5).fill(choisi == w ? Color.white.opacity(0.22) : .clear).padding(.horizontal, -3) }
+                    }
+                    .buttonStyle(.plain)
+                    .draggable(w.rawValue) { ÉtiquetteDeWidget(widget: w, widgets: widgets, vigie: vigie).padding(6).background(Color(white: 0.18), in: .rect(cornerRadius: 7)) }
+                    .dropDestination(for: String.self) { ids, _ in
+                        guard let id = ids.first, let glissé = WidgetDeBarre(rawValue: id), glissé != w else { return false }
+                        withAnimation(.snappy) { widgets.place(glissé, avant: w) }
+                        return true
+                    }
+                    .help(String(localized: "\(w.titre) : glisse sur le côté pour le déplacer, hors de la barre pour le retirer", comment: "Rubrique Widgets"))
+                }
             }
-            .font(.system(size: 13)).foregroundStyle(Thème.texteTertiaire)
-            réglagesDeLaBarre
+            .padding(.trailing, 10)
+            HStack(spacing: 12) {
+                ForEach(widgets.symbolesDeMacOS.isEmpty ? ["WiFi", "BentoBox-0"] : widgets.symbolesDeMacOS, id: \.self) { Self.symboleDeMacOS($0) }
+                Text(Date.now.formatted(.dateTime.weekday().day().month().hour().minute())).font(.system(size: 13, weight: .medium)).lineLimit(1).fixedSize()
+            }
+            .font(.system(size: 13)).opacity(0.75)
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .padding(.horizontal, 14).frame(height: 36)
+        .background(LinearGradient(colors: [Color(red: 0.20, green: 0.29, blue: 0.52), Color(red: 0.28, green: 0.20, blue: 0.43)], startPoint: .leading, endPoint: .trailing),
+                    in: .rect(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(survolDeLaBarre ? Color.white.opacity(0.8) : Color.white.opacity(0.10), lineWidth: survolDeLaBarre ? 1.5 : 1))
+        .contentShape(.rect)
+        // Toute la barre reçoit, et plus une petite case au bout.
+        .dropDestination(for: String.self) { ids, _ in reçoit(ids) } isTargeted: { survolDeLaBarre = $0 }
+        .animation(.snappy(duration: 0.18), value: survolDeLaBarre)
+    }
+
+    @ViewBuilder private static func symboleDeMacOS(_ m: String) -> some View {
+        switch m {
+        case "WiFi": Image(systemName: "wifi")
+        // SF Symbols n'a pas le signe Bluetooth ; AppKit, si.
+        case "Bluetooth": if let i = NSImage(named: NSImage.bluetoothTemplateName) { Image(nsImage: i).renderingMode(.template).resizable().scaledToFit().frame(height: 13) }
+        case "Sound": Image(systemName: "speaker.wave.2.fill")
+        case "Battery": Image(systemName: "battery.75percent")
+        case "Display": Image(systemName: "sun.max.fill")
+        case "ScreenMirroring": Image(systemName: "rectangle.on.rectangle")
+        case "FocusModes": Image(systemName: "moon.fill")
+        case "NowPlaying": Image(systemName: "play.circle")
+        default: Image(systemName: "switch.2")
         }
     }
 
     private var écartVirtuel: CGFloat { widgets.regroupés ? CGFloat(widgets.écartDesImages) : 8 + CGFloat(widgets.espacement) }
 
-    private var réglagesDeLaBarre: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: Binding(get: { widgets.regroupés }, set: { v in withAnimation(.snappy) { widgets.regroupe(v) } })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Regrouper en un seul élément").font(.system(size: 13.5, weight: .medium)).foregroundStyle(Thème.texte)
-                    Text(widgets.regroupés
-                         ? "L'écart entre les widgets est celui du curseur : à 0, ils se touchent. ⌘ glisser déplace le groupe entier ; un clic ouvre le panneau du widget sous la souris."
-                         : "Un élément par widget, que ⌘ glisser range un par un. Entre deux éléments, macOS garde son propre écart, qu'aucune app ne règle : pour coller les widgets, regroupe les.")
-                        .font(.system(size: 12)).foregroundStyle(Thème.texteTertiaire)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .toggleStyle(.switch)
-            if widgets.regroupés {
-                Toggle(isOn: Binding(get: { widgets.œilGroupé }, set: { v in withAnimation(.snappy) { widgets.groupeLŒil(v) } })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Avec l'œil de Vigyl").font(.system(size: 13.5, weight: .medium)).foregroundStyle(Thème.texte)
-                        Text("L'œil se place à gauche des widgets, dans le même élément. Un clic sur l'œil ouvre toujours son panneau.")
-                            .font(.system(size: 12)).foregroundStyle(Thème.texteTertiaire)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .toggleStyle(.switch)
-            }
-            HStack(spacing: 12) {
-                Text("Espacement").font(.system(size: 13.5, weight: .medium)).foregroundStyle(Thème.texte)
-                Slider(value: Binding(get: { widgets.espacement }, set: { widgets.espace($0) }), in: Widgets.espacements)
-                    .controlSize(.small)
-                Text(verbatim: "\(widgets.espacement.formatted(.number.precision(.fractionLength(0...1)).locale(Langue.locale))) pt").font(.system(size: 12.5).monospacedDigit()).foregroundStyle(Thème.texteSecondaire)
-                    .frame(width: 40, alignment: .trailing)
-                Button(String(localized: "Par défaut", comment: "Rubrique Widgets, espacement")) { widgets.espace(widgets.espacementParDéfaut) }
-                    .buttonStyle(.neutrePetit)
-                    .disabled(widgets.espacement == widgets.espacementParDéfaut)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceDeCarte()
-    }
+    // MARK: Les cases
 
-    // MARK: La bibliothèque
-
-    private func bibliothèque(_ groupe: WidgetDeBarre.Groupe, titre: String, précision: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ÉtiquetteDeSection(titre: titre, précision: précision)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 14, alignment: .top)], spacing: 14) {
-                ForEach(WidgetDeBarre.allCases.filter { $0.groupe == groupe }) { w in carte(w) }
-            }
+    private var cases: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 6)], spacing: 6) {
+            ForEach(WidgetDeBarre.allCases) { caseDe($0) }
         }
-        // Lâcher un widget de la barre sur la bibliothèque le retire de la barre.
+        .padding(10).surfaceDeCarte(rayon: 14)
+        // Lâcher un widget de la barre sur les cases le retire de la barre.
         .dropDestination(for: String.self) { ids, _ in
             guard let id = ids.first, let w = WidgetDeBarre(rawValue: id), widgets.placés.contains(w) else { return false }
             withAnimation(.snappy) { widgets.retire(w) }
@@ -678,84 +788,205 @@ struct VueWidgets: View {
         }
     }
 
-    private func boutonsDeCarte(_ w: WidgetDeBarre, placé: Bool, compact: Bool) -> some View {
-        HStack(spacing: 8) {
-            Button(placé ? String(localized: "Retirer", comment: "Rubrique Widgets") : String(localized: "Ajouter", comment: "Rubrique Widgets")) {
-                withAnimation(.snappy) { if placé { widgets.retire(w) } else { widgets.place(w) } }
+    private func caseDe(_ w: WidgetDeBarre) -> some View {
+        let placé = widgets.placés.contains(w), ici = choisi == w
+        let forme = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return Button { choisi = w } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                ÉtiquetteDeWidget(widget: w, widgets: widgets, vigie: vigie).opacity(placé ? 1 : 0.55)
+                Text(w.titre).font(.system(size: 11.5)).foregroundStyle(placé ? Thème.texte : Thème.texteSecondaire).lineLimit(1).minimumScaleFactor(0.85)
             }
-            .buttonStyle(.neutrePetit).fixedSize()
-            if compact {
-                Button { choisi = w } label: { Image(systemName: "rectangle.on.rectangle") }
-                    .buttonStyle(.neutrePetit).fixedSize()
-                    .help(String(localized: "Voir le panneau", comment: "Rubrique Widgets"))
-            } else {
-                Button(String(localized: "Voir le panneau", comment: "Rubrique Widgets")) { choisi = w }
-                    .buttonStyle(.neutrePetit).fixedSize()
-            }
-            Spacer(minLength: 8)
-            Button { couleursDe = w } label: { PastillesDeCouleur(widget: w) }
-                .buttonStyle(.plain).fixedSize()
-                .help(String(localized: "Couleurs de \(w.titre)", comment: "Rubrique Widgets"))
+            .padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 58)
+            .background(ici ? AnyShapeStyle(Thème.bleu.opacity(0.10)) : AnyShapeStyle(Thème.relief), in: forme)
+            .overlay(forme.strokeBorder(ici ? Thème.bleu.opacity(0.7) : .clear, lineWidth: 1.5))
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .draggable(w.rawValue)
+        // Une case sur une autre qui est dans la barre : elle se place avant. Sur une case décochée : elle sort.
+        .dropDestination(for: String.self) { ids, _ in
+            guard let id = ids.first, let glissé = WidgetDeBarre(rawValue: id), glissé != w else { return false }
+            guard placé || widgets.placés.contains(glissé) else { return false }
+            withAnimation(.snappy) { if placé { widgets.place(glissé, avant: w) } else { widgets.retire(glissé) } }
+            return true
+        }
+        .overlay(alignment: .topTrailing) {
+            Button { bascule(w) } label: {
+                Image(systemName: placé ? "checkmark.circle.fill" : "circle").font(.system(size: 14))
+                    .foregroundStyle(placé ? AnyShapeStyle(Thème.bleu) : AnyShapeStyle(Thème.texteTertiaire))
+                    .frame(width: 30, height: 30).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(w.titre).accessibilityValue(placé ? String(localized: "Dans la barre", comment: "Rubrique Widgets") : "").accessibilityAddTraits(.isToggle)
+        }
+        .help(w.phrase)
     }
 
-    private func carte(_ w: WidgetDeBarre) -> some View {
-        let placé = widgets.placés.contains(w)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                ÉtiquetteDeWidget(widget: w, widgets: widgets, vigie: vigie)
-                    .foregroundStyle(.white)
-                    .environment(\.colorScheme, .dark)
-                    .padding(.horizontal, 8).frame(height: 30)
-                    .background(Color(white: 0.13), in: .rect(cornerRadius: 7))
-                    .draggable(w.rawValue)
-                Spacer()
-                if placé {
-                    PointDÉtat(texte: String(localized: "Dans la barre", comment: "Rubrique Widgets"), couleur: Thème.vert)
+    private func bascule(_ w: WidgetDeBarre) {
+        choisi = w
+        withAnimation(.snappy) { if widgets.placés.contains(w) { widgets.retire(w) } else { widgets.place(w) } }
+    }
+
+    // MARK: La personnalisation
+
+    private var personnalisation: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                ÉtiquetteDeWidget(widget: choisi, widgets: widgets, vigie: vigie)
+                    .foregroundStyle(.white).environment(\.colorScheme, .dark)
+                    .padding(.horizontal, 9).frame(height: 28).background(Color(white: 0.13), in: .rect(cornerRadius: 7, style: .continuous))
+                Text(choisi.titre).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Thème.texte)
+                Spacer(minLength: 12)
+                if widgets.couleursAvant != nil {
+                    Button("Remettre mes couleurs") { withAnimation(.snappy) { widgets.reprendsLesCouleurs() } }
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Thème.orange)
+                }
+                Button("Mêmes couleurs pour tous") { withAnimation(.snappy) { widgets.donneSesCouleurs(choisi) } }
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Thème.bleu)
+            }
+            .padding(.horizontal, 14).frame(height: 46)
+            if choisi.aUneCourbe {
+                rang(String(localized: "Montrer", comment: "Personnalisation d'un widget")) {
+                    Picker("Montrer", selection: Binding(get: { widgets.forme(choisi) }, set: { widgets.choisis($0, pour: choisi) })) {
+                        ForEach(FormeDeWidget.allCases) { Text($0.nom).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
                 }
             }
-            Text(w.titre).font(.system(size: 15, weight: .semibold)).foregroundStyle(Thème.texte).lineLimit(1)
-            // Deux lignes réservées : toutes les cartes d'une rangée ont la même hauteur.
-            Text(w.phrase).font(.system(size: 12.5)).foregroundStyle(Thème.texteSecondaire)
-                .lineLimit(2, reservesSpace: true)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            // Les libellés entiers s'ils tiennent, sinon « Voir le panneau » devient une icône :
-            // un bouton ne passe jamais sur deux lignes.
-            ViewThatFits(in: .horizontal) {
-                boutonsDeCarte(w, placé: placé, compact: false)
-                boutonsDeCarte(w, placé: placé, compact: true)
+            if choisi == .chaleur {
+                rang(String(localized: "Capteur", comment: "Personnalisation du widget Température")) {
+                    Picker("Capteur", selection: Binding(get: { widgets.sonde }, set: { widgets.choisis($0) })) {
+                        ForEach(SondeDeWidget.allCases) { Text($0.nom).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
             }
-            // La flèche vers la palette, au bout droit de la rangée (9/10 de sa largeur).
-            .popover(isPresented: Binding(get: { couleursDe == w }, set: { if !$0 { couleursDe = nil } }),
-                     attachmentAnchor: .point(UnitPoint(x: 0.92, y: 0.5)), arrowEdge: .bottom) {
-                RéglageDesCouleurs(widget: w)
+            if choisi == .accessoires { choixDesAccessoires }
+            rang(choisi.parties[0]) {
+                pastilles(0).opacity(widgets.sansÉtiquette(choisi) ? 0.3 : 1).disabled(widgets.sansÉtiquette(choisi))
+                if choisi.étiquetteSeCache {
+                    Toggle(choisi.parties[0], isOn: Binding(get: { !widgets.sansÉtiquette(choisi) }, set: { widgets.montreLÉtiquette($0, de: choisi) })).toggleStyle(.switch).frame(width: 38, alignment: .trailing)
+                }
+            }
+            rang(choisi.parties[1]) {
+                pastilles(1)
+                // La place de l'interrupteur du dessus : les deux rangées de couleurs restent alignées.
+                if choisi.étiquetteSeCache { Color.clear.frame(width: 38, height: 1) }
+            }
+            if let seuils = choisi.seuils {
+                rang(String(localized: "Alerte", comment: "Personnalisation d'un widget"), précision: seuils) {
+                    Toggle("Alerte", isOn: Binding(get: { widgets.alerte(choisi) }, set: { widgets.alerte($0, sur: choisi) })).toggleStyle(.switch)
+                }
+            }
+            Rectangle().fill(Thème.liseréFort).frame(height: 1)
+            HStack {
+                Text("Toute la barre").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Thème.texte)
+                Spacer()
+                // Deux choix séparés : remettre l'espacement ne doit pas défaire les widgets choisis.
+                Menu {
+                    Button("Remettre l'espacement") { withAnimation(.snappy) { widgets.espace(widgets.espacementParDéfaut) } }.disabled(widgets.espacement == widgets.espacementParDéfaut)
+                    Button(String(localized: "Revenir à la barre par défaut", comment: "Rubrique Widgets")) { withAnimation(.snappy) { widgets.remetParDéfaut() } }
+                } label: { Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold)).foregroundStyle(Thème.texteTertiaire).frame(width: 28, height: 24).contentShape(.rect) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel(Text("Remettre par défaut"))
+            }
+            .padding(.horizontal, 14).frame(height: 42)
+            rang(String(localized: "Regrouper", comment: "Personnalisation de la barre")) {
+                Toggle("Regrouper", isOn: Binding(get: { widgets.regroupés }, set: { v in withAnimation(.snappy) { widgets.regroupe(v) } })).toggleStyle(.switch)
+            }
+            .help(widgets.regroupés
+                  ? "L'écart entre les widgets est celui du curseur : à 0, ils se touchent. ⌘ glisser déplace le groupe entier ; un clic ouvre le panneau du widget sous la souris."
+                  : "Un élément par widget, que ⌘ glisser range un par un. Entre deux éléments, macOS garde son propre écart, qu'aucune app ne règle : pour coller les widgets, regroupe les.")
+            if widgets.regroupés {
+                rang(String(localized: "Avec l'œil", comment: "Personnalisation de la barre")) {
+                    Toggle("Avec l'œil", isOn: Binding(get: { widgets.œilGroupé }, set: { v in withAnimation(.snappy) { widgets.groupeLŒil(v) } })).toggleStyle(.switch)
+                }
+                .help("L'œil se place à gauche des widgets, dans le même élément. Un clic sur l'œil ouvre toujours son panneau.")
+            }
+            rang(String(localized: "Espacement", comment: "Personnalisation de la barre")) {
+                Text(verbatim: "\(widgets.espacement.formatted(.number.precision(.fractionLength(0...1)).locale(Langue.locale))) pt").font(.system(size: 12).monospacedDigit()).foregroundStyle(Thème.texteTertiaire)
+                Slider(value: Binding(get: { widgets.espacement }, set: { widgets.espace($0) }), in: Widgets.espacements).frame(width: 180)
+            }
+            rang(String(localized: "Mise à jour", comment: "Personnalisation de la barre")) {
+                Picker("Mise à jour", selection: Binding(get: { widgets.cadence }, set: { widgets.change(cadence: $0) })) {
+                    ForEach(Widgets.cadences, id: \.self) { Text(verbatim: "\($0) s").tag($0) }
+                }
+                .pickerStyle(.segmented)
             }
         }
-        .padding(14)
-        .surfaceDeCarte()
-        .overlay(RoundedRectangle(cornerRadius: Thème.rayon, style: .continuous)
-            .strokeBorder(placé ? Thème.vert.opacity(0.25) : .clear, lineWidth: 1))
+        .surfaceDeCarte(rayon: 14)
     }
-}
 
-// MARK: - Les couleurs d'un widget
+    /// Lequel dans la barre, et lesquels dans la liste.
+    @ViewBuilder private var choixDesAccessoires: some View {
+        let a = Accessoires.partagé
+        rang(String(localized: "Dans la barre", comment: "Personnalisation du widget Accessoires")) {
+            Picker("Dans la barre", selection: Binding(get: { a.montrés.contains { $0.id == a.choisi } ? a.choisi : nil }, set: { a.choisis($0) })) {
+                Text("Le plus bas").tag(String?.none)
+                Divider()
+                ForEach(a.connus) { Text($0.nomComplet).tag(String?.some($0.id)) }
+            }
+            .pickerStyle(.menu)
+        }
+        // Le geste qui manque, et seulement lui.
+        if !a.connus.contains(where: { $0.genre == .iphone }) {
+            rang(String(localized: "iPhone et Apple Watch", comment: "Personnalisation du widget Accessoires"), précision: String(localized: "branche l'iPhone une fois au Mac, déverrouillé", comment: "Personnalisation du widget Accessoires")) { EmptyView() }
+        }
+        if !a.connus.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Dans la liste").font(.system(size: 12.5)).foregroundStyle(Thème.texteSecondaire)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(a.rangés) { choixDUnAccessoire($0, a) }
+                }
+            }
+            .padding(.horizontal, 14).padding(.top, 11).padding(.bottom, 14)
+            .overlay(alignment: .top) { LiseréDeLigne(retrait: 14) }
+        }
+    }
 
-/// Les deux couleurs du widget, en deux demi pastilles : le bouton qui ouvre leur réglage.
-private struct PastillesDeCouleur: View {
-    let widget: WidgetDeBarre
-    @Environment(Widgets.self) private var widgets
+    private func choixDUnAccessoire(_ x: Accessoire, _ a: Accessoires) -> some View {
+        let oui = !a.écartés.contains(x.id)
+        return Button { withAnimation(.snappy(duration: 0.18)) { a.montre(x.id, !oui) } } label: {
+            HStack(spacing: 10) {
+                Image(systemName: x.symbole).font(.system(size: 14, weight: .medium)).foregroundStyle(oui ? Thème.texte : Thème.texteTertiaire).frame(width: 22)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(x.nom).font(.system(size: 12.5, weight: .medium)).foregroundStyle(oui ? Thème.texte : Thème.texteSecondaire).lineLimit(1).truncationMode(.middle)
+                    Text(x.précision(là: a.estLà(x))).font(.system(size: 11.5)).foregroundStyle(Thème.texteTertiaire).lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: oui ? "checkmark.circle.fill" : "circle").font(.system(size: 16)).foregroundStyle(oui ? Thème.bleu : Thème.texteTertiaire)
+            }
+            .padding(.horizontal, 10).frame(height: 44)
+            .background(Color.primary.opacity(oui ? 0.06 : 0.02), in: .rect(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(oui ? Thème.liseréFort : Thème.liseré, lineWidth: 1))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(x.nomComplet)
+        .accessibilityLabel(x.nomComplet).accessibilityAddTraits(oui ? .isSelected : [])
+    }
 
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "paintpalette").font(.system(size: 12))
-            HStack(spacing: -4) {
-                Pastille(couleur: widgets.couleur(widget, 0), côté: 13)
-                Pastille(couleur: widgets.couleur(widget, 1), côté: 13)
+    private func rang<Commande: View>(_ titre: String, précision: String? = nil, @ViewBuilder _ commande: () -> Commande) -> some View {
+        HStack(spacing: 12) {
+            Text(titre).font(.system(size: 12.5)).foregroundStyle(Thème.texteSecondaire).lineLimit(1).fixedSize()
+            if let précision { Text(précision).font(.system(size: 12)).foregroundStyle(Thème.texteTertiaire).lineLimit(1).truncationMode(.tail) }
+            Spacer(minLength: 12)
+            HStack(spacing: 12) { commande() }.labelsHidden().controlSize(.small).fixedSize()
+        }
+        .padding(.horizontal, 14).frame(height: 36)
+        .overlay(alignment: .top) { LiseréDeLigne(retrait: 14) }
+    }
+
+    private func pastilles(_ i: Int) -> some View {
+        HStack(spacing: 1) {
+            ForEach(CouleurDeWidget.allCases) { c in
+                Button { widgets.colore(choisi, i, en: c) } label: {
+                    Pastille(couleur: c, côté: 14).padding(3)
+                        .overlay(Circle().strokeBorder(widgets.couleur(choisi, i) == c ? Thème.texte : .clear, lineWidth: 1.5))
+                        .padding(.horizontal, 1).contentShape(.rect)
+                }
+                .buttonStyle(.plain).help(c.nom).accessibilityLabel("\(choisi.parties[i]), \(c.nom)")
             }
         }
-        .foregroundStyle(Thème.texteSecondaire)
-        .padding(.horizontal, 8).frame(height: 24)
-        .surfaceDeChamp(rayon: 7)
     }
 }
 
@@ -777,41 +1008,28 @@ private struct Pastille: View {
     }
 }
 
-private struct RéglageDesCouleurs: View {
-    let widget: WidgetDeBarre
-    @Environment(Widgets.self) private var widgets
-    @Environment(Vigie.self) private var vigie
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Couleurs de \(widget.titre)").font(.system(size: 14, weight: .semibold)).foregroundStyle(Thème.texte)
-            ÉtiquetteDeWidget(widget: widget, widgets: widgets, vigie: vigie)
-                .environment(\.colorScheme, .dark)
-                .padding(.horizontal, 12).frame(height: 32)
-                .frame(maxWidth: .infinity)
-                .background(Color(white: 0.13), in: .rect(cornerRadius: 8, style: .continuous))
-            ForEach(Array(widget.parties.enumerated()), id: \.offset) { i, nom in
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(nom).font(.system(size: 12, weight: .medium)).foregroundStyle(Thème.texteSecondaire)
-                    HStack(spacing: 6) {
-                        ForEach(CouleurDeWidget.allCases) { c in
-                            let choisie = widgets.couleur(widget, i) == c
-                            Button { widgets.colore(widget, i, en: c) } label: {
-                                Pastille(couleur: c, côté: 18)
-                                    .padding(2)
-                                    .overlay(Circle().strokeBorder(choisie ? Thème.texte : .clear, lineWidth: 1.5))
-                            }
-                            .buttonStyle(.plain)
-                            .help(c.nom)
-                        }
-                    }
-                }
+/// L'écran où se trouve la fenêtre, suivi quand elle en change.
+private struct ÉcranDeLaFenêtre: NSViewRepresentable {
+    @Binding var écran: NSScreen?
+    final class Vue: NSView {
+        var change: (NSScreen?) -> Void = { _ in }
+        private var écoute: NSObjectProtocol?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let écoute { NotificationCenter.default.removeObserver(écoute) }
+            écoute = nil
+            guard let window else { return }
+            change(window.screen)
+            écoute = NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.change(self?.window?.screen) }
             }
-            Text("Comme la barre : blanc sur une barre sombre, noir sur une claire.")
-                .font(.system(size: 11.5)).foregroundStyle(Thème.texteTertiaire)
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(width: 284)
-        .padding(20)
     }
+    func makeNSView(context: Context) -> Vue {
+        let v = Vue()
+        // Au tour suivant : la vue est posée pendant que SwiftUI calcule, et un état ne change pas à ce moment là.
+        v.change = { e in Task { @MainActor in if écran != e { écran = e } } }
+        return v
+    }
+    func updateNSView(_ v: Vue, context: Context) {}
 }

@@ -4,7 +4,7 @@
 import Foundation
 
 actor JournalDébogage {
-    private let dossier: URL
+    nonisolated let dossier: URL
     private let horloge: any Horloge
     private var descripteur: Int32 = -1
     private var jourOuvert = ""

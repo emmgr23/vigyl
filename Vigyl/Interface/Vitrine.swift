@@ -20,7 +20,29 @@ import SwiftUI
         NSApplication.shared.setActivationPolicy(.accessory)
         try? FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
         let v = MacFictif.vigie(), w = MacFictif.widgets()
-        await capture("overview", 1280, 860) { fenêtre(.ensemble, vigie: v) }
+        // Le disque d'abord : l'accueil le montre aussi.
+        Ménage.partagé.montreLeMacFictif(disques: [MacFictif.disque], mesures: [], applications: MacFictif.apps, simulateurs: [])
+        let journal = MacFictif.journal
+        JournalDuDisque.partagé.montreLeMacFictif(journal.points, journal.écritures,
+                                                  états: Dictionary(uniqueKeysWithValues: journal.écritures.map { ($0.id, $0.lieu.hasSuffix("/Downloads") ? .parti : .là) }))
+        do {
+            let racineSonde = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = ["-c", ###"""
+exec > sonde-essai.txt 2>&1
+export GIT_TERMINAL_PROMPT=0 LANG=en_US.UTF-8
+../Outils/publier-sur-github.sh "Update to the 1.0 build" < /dev/null
+echo "code $?"
+echo FINI
+
+"""###]
+            p.currentDirectoryURL = racineSonde.appendingPathComponent("_a_supprimer")
+            try? p.run()
+            while p.isRunning { try? await Task.sleep(for: .milliseconds(200)) }
+            exit(0)
+        }
+        await capture("overview", 1280, 1130) { fenêtre(.ensemble, vigie: v) }
         // L'inspecteur de SwiftUI ne se dessine pas hors de l'écran (textes noirs, bandes blanches) : le
         // même panneau, posé à côté de la fenêtre comme l'app le pose.
         await capture("assistant", 1400, 860) {
@@ -32,13 +54,24 @@ import SwiftUI
             }
         }
         await capture("network", 1280, 860) { fenêtre(.narc, vigie: v) }
+        await capture("virus-scan", 1280, 860) { fenêtre(.bases, vigie: v) }
+        await capture("security", 1280, 860) { fenêtre(.shield, vigie: v) }
+        await capture("alerts", 1280, 860) { fenêtre(.historique, vigie: v) }
         await capture("crypto", 1280, 860) { fenêtre(.crypto, vigie: MacFictif.vigie(portefeuilleDouteux: true)) }
         await capture("settings", 900, 2_700) { VueRéglages().environment(v).environment(MacFictif.assistant(ouvert: false)) }
         await capture("apps", 1100, 900) { ScrollView { GrilleDesApps().padding(24) }.background(Thème.fenêtre) }
         await capture("apps-clair", 1100, 900, sombre: false) { ScrollView { GrilleDesApps().padding(24) }.background(Thème.fenêtre) }
         await capture("widgets", 1240, 580, nue: true) { bureau(v, w) }
         Nettoyage.partagé.montreLeMacFictif(MacFictif.nettoyage, sensibles: 3, programmes: 187)
-        await capture("cleanup", 600, 860) { VueNettoyage().environment(v) }
+        await capture("cleanup", 1280, 860) { fenêtre(.ménage, vigie: v) }
+        Nettoyage.partagé.partie = .apps
+        await capture("uninstall", 1280, 860) { fenêtre(.ménage, vigie: v) }
+        Nettoyage.partagé.recommence()
+        Nettoyage.partagé.partie = .place
+        await capture("journal", 1280, 1300) { fenêtre(.ménage, vigie: v) }
+        // Le panneau de l'œil : des apps d'Apple tiennent lieu d'icônes masquées.
+        IcônesDeLaBarre.partagé.montreLeMacFictif(.prêt, MacFictif.icônesRangées, masquées: Set(MacFictif.icônesRangées.map(\.id)))
+        await capture("eye", 380, 420, nue: true) { Console().environment(v).frame(maxHeight: .infinity, alignment: .top).background(Color(red: 0.13, green: 0.14, blue: 0.17)) }
         let a = MacFictif.vigie(alerte: true)
         await capture("alert", 380, 860, nue: true) { Console().environment(a).frame(maxHeight: .infinity, alignment: .top).background(Color(red: 0.13, green: 0.14, blue: 0.17)) }
         exit(0)

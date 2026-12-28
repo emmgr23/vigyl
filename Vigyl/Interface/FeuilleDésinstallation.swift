@@ -12,14 +12,18 @@ struct FeuilleDésinstallation: View {
     @Environment(Vigie.self) private var vigie
     @Environment(Assistant.self) private var assistant
     @Environment(\.dismiss) private var ferme
-    let app: String
+    /// Une app, ou plusieurs cochées dans la liste : la même fenêtre, un groupe par app, un seul bouton rouge.
+    let apps: [String]
 
     private enum Phase { case recherche, liste, jet, fin }
     @State private var phase: Phase = .recherche
     @State private var endroit = ""
-    @State private var rapport: RapportDeTraces?
+    @State private var rapports: [RapportDeTraces] = []
     @State private var cochées: Set<String> = []
-    @State private var tournent: [ProcessusVu] = []
+    /// Les programmes en cours, par app.
+    @State private var tournent: [String: [ProcessusVu]] = [:]
+    @State private var repliées: Set<String> = []
+    @State private var réponseDuFinder: CorbeilleDuFinder.Issue?
     @State private var résultats: [String: RésultatDeJet] = [:]
 
     /// 1 seconde entre deux relectures des programmes de l'app pendant que la liste est ouverte :
@@ -51,24 +55,33 @@ struct FeuilleDésinstallation: View {
 
     private var enTête: some View {
         HStack(spacing: 14) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: app))
-                .resizable().interpolation(.high)
-                .frame(width: 52, height: 52)
+            // 4 icônes au plus, posées l'une sur l'autre : au delà, le titre dit le nombre.
+            HStack(spacing: -22) {
+                ForEach(Array(apps.prefix(4)), id: \.self) { a in
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: a))
+                        .resizable().interpolation(.high)
+                        .frame(width: seule ? 52 : 44, height: seule ? 52 : 44)
+                }
+            }
             VStack(alignment: .leading, spacing: 3) {
-                Text(String(localized: "Désinstaller \(rapport?.nom ?? nomFichier)", comment: "Titre de la feuille de désinstallation"))
+                Text(seule ? String(localized: "Désinstaller \(nom(apps[0]))", comment: "Titre de la feuille de désinstallation")
+                           : String(localized: "Désinstaller \(apps.count) apps", comment: "Titre de la feuille de désinstallation ; accordé au pluriel par le catalogue"))
                     .font(.title3.weight(.semibold))
-                Text(sousTitre)
-                    .font(.caption.monospaced()).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle)
+                Text(seule ? sousTitre(apps[0]) : apps.map { nom($0) }.joined(separator: ", "))
+                    .font(seule ? .caption.monospaced() : .caption).foregroundStyle(.secondary)
+                    .lineLimit(seule ? 1 : 2).truncationMode(seule ? .middle : .tail)
                     .textSelection(.enabled)
             }
             Spacer(minLength: 8)
         }
     }
 
-    private var nomFichier: String { ((app as NSString).lastPathComponent as NSString).deletingPathExtension }
+    private var seule: Bool { apps.count == 1 }
+    private func rapport(_ app: String) -> RapportDeTraces? { rapports.first { $0.app == app } }
+    private func nom(_ app: String) -> String { rapport(app)?.nom ?? ((app as NSString).lastPathComponent as NSString).deletingPathExtension }
 
-    private var sousTitre: String {
+    private func sousTitre(_ app: String) -> String {
+        let rapport = rapport(app)
         var parts: [String] = []
         if let v = rapport?.version { parts.append(v) }
         if let id = rapport?.identifiant { parts.append(id) }
@@ -83,6 +96,10 @@ struct FeuilleDésinstallation: View {
             ProgressView().controlSize(.large)
             Text("Vigyl cherche tout ce que l'app a laissé sur ton Mac. Rien n'est touché.")
                 .font(.callout).foregroundStyle(.secondary)
+            if !seule, rapports.count < apps.count {
+                Text(String(localized: "\(nom(apps[rapports.count])), \(rapports.count + 1) sur \(apps.count)", comment: "Recherche d'une désinstallation de plusieurs apps ; un nom, un rang, un nombre"))
+                    .font(.callout.weight(.medium)).foregroundStyle(Thème.texte)
+            }
             Text(endroit)
                 .font(.caption.monospaced()).foregroundStyle(.tertiary)
                 .lineLimit(1).truncationMode(.middle)
@@ -93,16 +110,27 @@ struct FeuilleDésinstallation: View {
     }
 
     private func cherche() async {
-        let r = await Désinstallation.cherche(app) { endroit = $0 }
-        rapport = r
-        cochées = Set(r.traces.filter(\.àToi).map(\.id))
+        for app in apps {
+            let r = await Désinstallation.cherche(app) { endroit = $0 }
+            guard !Task.isCancelled else { return }
+            // COCHÉ D'AVANCE : ce qui est à l'app sans doute possible, au système compris. Pour une seule app,
+            // aussi ce qui porte son nom dans la bibliothèque. JAMAIS ce qui n'est trouvé que par son nom dans le dossier
+            // personnel : `~/Obsidian` est l'app pour le nom et les notes de quelqu'un pour le contenu. Pour
+            // plusieurs, personne ne relit cent lignes, donc jamais. Un portefeuille ou un coffre : jamais.
+            cochées.formUnion(r.traces.filter { !$0.sensible && ($0.sûr || (seule && $0.àToi && $0.lieu != .personnel)) }.map(\.id))
+            rapports.append(r)
+            note(r)
+        }
+        withAnimation(.snappy) { phase = .liste }
+    }
+
+    private func note(_ r: RapportDeTraces) {
         let total = r.traces.compactMap(\.octets).reduce(0, +)
         vigie.trace("ménage", String(localized: "désinstallation, recherche pour \(r.nom) : \(r.traces.count) traces, \(Octets.lisible(Int(clamping: total))), \(r.refusés.count) endroits refusés, en \(Vigie.ms(r.durée)) ms", comment: "Trace de la rubrique Ménage"))
         for t in r.traces {
             vigie.trace("ménage", "  \(t.sûr ? "sûr" : "nom") \(t.àToi ? "" : "[système] ")\(t.cheminCourt), \(t.octets.map { Octets.lisible(Int(clamping: $0)) } ?? "?")")
         }
         for e in r.refusés { vigie.trace("ménage", String(localized: "  refusé à la lecture : \(e)", comment: "Trace de la rubrique Ménage")) }
-        withAnimation(.snappy) { phase = .liste }
     }
 
     /// Relit les programmes de l'app pendant que la liste est affichée : le bouton rouge reste
@@ -110,9 +138,9 @@ struct FeuilleDésinstallation: View {
     private func surveilleLesProcessus() async {
         guard phase == .liste else { return }
         while !Task.isCancelled {
-            let chemin = app
-            let vus = await Task.detached(priority: .userInitiated) { Désinstallation.enCours(chemin) }.value
-            if vus.map(\.id) != tournent.map(\.id) { withAnimation(.snappy) { tournent = vus } }
+            let chemins = apps
+            let vus = await Task.detached(priority: .userInitiated) { Désinstallation.enCours(chemins) }.value
+            if vus.mapValues({ $0.map(\.id) }) != tournent.mapValues({ $0.map(\.id) }) { withAnimation(.snappy) { tournent = vus } }
             try? await Task.sleep(for: Self.intervalleProcessus)
         }
     }
@@ -123,12 +151,15 @@ struct FeuilleDésinstallation: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if !tournent.isEmpty { bandeauEnCours }
-                if let r = rapport {
-                    ForEach(TraceDApp.Lieu.allCases, id: \.self) { lieu in
-                        let traces = r.traces.filter { $0.lieu == lieu }
-                        if !traces.isEmpty { section(lieu, traces) }
+                ForEach(rapports, id: \.app) { r in
+                    if seule { détail(r) } else {
+                        VStack(alignment: .leading, spacing: 14) {
+                            titreDUneApp(r)
+                            if !repliées.contains(r.app) { détail(r) }
+                        }
+                        .padding(14)
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Thème.liseré, lineWidth: 1))
                     }
-                    notes(r)
                 }
             }
             .padding(20)
@@ -136,20 +167,54 @@ struct FeuilleDésinstallation: View {
         .disabled(phase == .jet)
     }
 
+    @ViewBuilder private func détail(_ r: RapportDeTraces) -> some View {
+        ForEach(TraceDApp.Lieu.allCases, id: \.self) { lieu in
+            let traces = r.traces.filter { $0.lieu == lieu }
+            if !traces.isEmpty { section(lieu, traces) }
+        }
+        notes(r)
+    }
+
+    /// Une app parmi plusieurs : ce qu'elle rend, et tout son détail dessous, qui se replie.
+    private func titreDUneApp(_ r: RapportDeTraces) -> some View {
+        let prises = r.traces.filter { cochées.contains($0.id) }
+        let repliée = repliées.contains(r.app)
+        return Button { withAnimation(.snappy) { if repliée { repliées.remove(r.app) } else { repliées.insert(r.app) } } } label: {
+            HStack(spacing: 10) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: r.app)).resizable().interpolation(.high).frame(width: 30, height: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(r.nom).font(.system(size: 14, weight: .semibold)).foregroundStyle(Thème.texte).lineLimit(1)
+                    Text(String(localized: "\(prises.count) cochés sur \(r.traces.count)", comment: "Fenêtre de nettoyage, compte d'une catégorie"))
+                        .font(.system(size: 12)).foregroundStyle(Thème.texteTertiaire)
+                }
+                Spacer(minLength: 8)
+                Text(Octets.lisible(Int(clamping: prises.compactMap(\.octets).reduce(0, +))))
+                    .font(.system(size: 13, weight: .medium).monospacedDigit()).foregroundStyle(Thème.texteSecondaire)
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                    .rotationEffect(.degrees(repliée ? -90 : 0)).foregroundStyle(Thème.texteTertiaire)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
     private var bandeauEnCours: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange).font(.title3)
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "\(rapport?.nom ?? nomFichier) tourne encore, \(tournent.count) programmes.", comment: "Bandeau de la feuille de désinstallation"))
+                let programmes = tournent.values.flatMap { $0 }
+                Text(seule ? String(localized: "\(nom(apps[0])) tourne encore, \(programmes.count) programmes.", comment: "Bandeau de la feuille de désinstallation")
+                           : String(localized: "Encore ouvertes : \(apps.filter { tournent[$0] != nil }.map { nom($0) }.joined(separator: ", ")).", comment: "Bandeau de la feuille de désinstallation ; des noms d'apps"))
                     .font(.callout.weight(.medium))
-                Text(Array(Set(tournent.map(\.nom))).sorted().joined(separator: ", "))
+                Text(Array(Set(programmes.map(\.nom))).sorted().joined(separator: ", "))
                     .font(.caption).foregroundStyle(.secondary)
                 Text("Quitte la d'abord : un programme jeté pendant qu'il tourne vit jusqu'à sa fin, et certains se relancent.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Button(String(localized: "Quitter \(rapport?.nom ?? nomFichier)", comment: "Bouton de la feuille de désinstallation")) { quitte() }
+            Button(seule ? String(localized: "Quitter \(nom(apps[0]))", comment: "Bouton de la feuille de désinstallation")
+                         : String(localized: "Les quitter", comment: "Bouton de la feuille de désinstallation, plusieurs apps")) { quitte() }
                 .buttonStyle(.neutrePetit)
         }
         .padding(14)
@@ -159,10 +224,10 @@ struct FeuilleDésinstallation: View {
     /// Demande à l'app de se fermer, comme Cmd+Q : jamais tuée. Ses aides se ferment avec elle.
     private func quitte() {
         for a in NSWorkspace.shared.runningApplications {
-            guard let p = a.bundleURL?.path, p == app || p.hasPrefix(app + "/") else { continue }
+            guard let p = a.bundleURL?.path, apps.contains(where: { p == $0 || p.hasPrefix($0 + "/") }) else { continue }
             a.terminate()
         }
-        vigie.trace("ménage", String(localized: "désinstallation, fermeture demandée à \(rapport?.nom ?? nomFichier)", comment: "Trace de la rubrique Ménage"))
+        vigie.trace("ménage", String(localized: "désinstallation, fermeture demandée à \(apps.filter { tournent[$0] != nil }.map { nom($0) }.joined(separator: ", "))", comment: "Trace de la rubrique Ménage"))
     }
 
     private func titre(_ lieu: TraceDApp.Lieu) -> String {
@@ -176,8 +241,8 @@ struct FeuilleDésinstallation: View {
 
     private func note(_ lieu: TraceDApp.Lieu) -> String? {
         switch lieu {
-        case .personnel: String(localized: "Trouvés par leur nom. Ce que tu as créé avec l'app peut s'y trouver : regarde avant de laisser coché.", comment: "Note d'une section de la feuille de désinstallation")
-        case .système: String(localized: "Ce qui appartient au système ne se jette qu'avec ton mot de passe macOS. Vigyl n'en demande jamais : jette le dans le Finder, qui te le demandera.", comment: "Note d'une section de la feuille de désinstallation")
+        case .personnel: String(localized: "Trouvés par leur nom. Ce que tu as créé avec l'app peut s'y trouver : regarde avant de les jeter.", comment: "Note d'une section de la feuille de désinstallation")
+        case .système: String(localized: "Ce qui appartient au système part par le Finder.", comment: "Note d'une section de la feuille de désinstallation")
         default: nil
         }
     }
@@ -211,8 +276,6 @@ struct FeuilleDésinstallation: View {
                                  set: { if $0 { cochées.insert(t.id) } else { cochées.remove(t.id) } })) { EmptyView() }
                 .toggleStyle(.checkbox)
                 .labelsHidden()
-                .disabled(!t.àToi)
-                .help(t.àToi ? "" : String(localized: "Au système : à jeter dans le Finder", comment: "Aide d'une case de la feuille de désinstallation"))
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -224,6 +287,11 @@ struct FeuilleDésinstallation: View {
                         .foregroundStyle(.secondary)
                 }
                 Text(t.raison).font(.caption).foregroundStyle(t.sûr ? Color.secondary : Color.orange)
+                if t.sensible {
+                    Label("Peut garder un portefeuille ou des mots de passe : à toi de le cocher.", systemImage: "key").font(.caption).foregroundStyle(Thème.orange)
+                } else if !t.àToi {
+                    Label("Le Finder te demandera ton mot de passe ou Touch ID.", systemImage: "touchid").font(.caption).foregroundStyle(.secondary)
+                }
                 Text(t.cheminCourt).font(.caption.monospaced()).foregroundStyle(.tertiary)
                     .lineLimit(1).truncationMode(.middle)
                     .textSelection(.enabled)
@@ -292,8 +360,11 @@ struct FeuilleDésinstallation: View {
 
     private var fin: some View {
         let jetées = résultats.filter { $0.value == .jeté }
-        let octets = rapport?.traces.filter { jetées[$0.id] != nil }.compactMap(\.octets).reduce(0, +) ?? 0
-        let appRefusée = rapport?.traces.first { $0.lieu == .application && résultats[$0.id] != nil && résultats[$0.id] != .jeté }
+        let toutes = uniques(rapports.flatMap(\.traces)).filter { résultats[$0.id] != nil }
+        let octets = toutes.filter { jetées[$0.id] != nil }.compactMap(\.octets).reduce(0, +)
+        // Le refus se règle à un seul endroit : l'accès au Finder s'il a été refusé, sinon la gestion des apps.
+        let appRefusée = toutes.contains { $0.lieu == .application && résultats[$0.id] != .jeté }
+        let services = toutes.contains { $0.lieu == .système && $0.id.contains("/Launch") && résultats[$0.id] == .jeté }
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 10) {
@@ -304,14 +375,23 @@ struct FeuilleDésinstallation: View {
                 }
                 Text("La place revient quand tu vides la corbeille. D'ici là, « Remettre » dans le Finder remet chaque élément à sa place.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if appRefusée != nil {
+                if services {
+                    Label("Un service du système est parti avec elle. Il peut tourner jusqu'au prochain redémarrage de ton Mac.", systemImage: "arrow.clockwise.circle")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if réponseDuFinder == .interdit {
+                    Button("Ouvrir Automatisation") {
+                        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") { NSWorkspace.shared.open(u) }
+                    }
+                    .buttonStyle(.neutrePetit)
+                } else if appRefusée, réponseDuFinder != .annulé {
                     Button("Ouvrir Gestion des apps") {
                         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles") { NSWorkspace.shared.open(u) }
                     }
                     .buttonStyle(.neutrePetit)
                 }
                 VStack(spacing: 0) {
-                    ForEach(Array((rapport?.traces ?? []).filter { résultats[$0.id] != nil }.enumerated()), id: \.element.id) { i, t in
+                    ForEach(Array(toutes.enumerated()), id: \.element.id) { i, t in
                         if i > 0 { Divider().padding(.leading, 36) }
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: résultats[t.id] == .jeté ? "checkmark.circle.fill" : "xmark.circle.fill")
@@ -339,7 +419,12 @@ struct FeuilleDésinstallation: View {
 
     // MARK: Pied
 
-    private var sélection: [TraceDApp] { rapport?.traces.filter { cochées.contains($0.id) && $0.àToi } ?? [] }
+    /// Deux apps du même éditeur peuvent montrer le même dossier : il ne compte et ne part qu'une fois.
+    private func uniques(_ l: [TraceDApp]) -> [TraceDApp] {
+        var vus = Set<String>()
+        return l.filter { vus.insert($0.id).inserted }
+    }
+    private var sélection: [TraceDApp] { uniques(rapports.flatMap(\.traces)).filter { cochées.contains($0.id) } }
 
     private var pied: some View {
         HStack(spacing: 10) {
@@ -373,9 +458,13 @@ struct FeuilleDésinstallation: View {
         let choisies = sélection
         guard !choisies.isEmpty else { return }
         withAnimation(.snappy) { phase = .jet }
-        vigie.trace("ménage", String(localized: "désinstallation de \(rapport?.nom ?? nomFichier) : \(choisies.count) éléments vers la corbeille, à ton geste", comment: "Trace de la rubrique Ménage"))
-        let r = await Désinstallation.jette(choisies)
+        vigie.trace("ménage", String(localized: "désinstallation de \(apps.map { nom($0) }.joined(separator: ", ")) : \(choisies.count) éléments vers la corbeille, à ton geste", comment: "Trace de la rubrique Ménage"))
+        let ids = Set(choisies.map(\.id))
+        let bilan = await Désinstallation.jette(rapports.map { r in (r.app, r.traces.filter { ids.contains($0.id) }) })
+        let r = bilan.résultats
         résultats = r
+        réponseDuFinder = bilan.finder
+        if let f = bilan.finder { vigie.trace("ménage", String(localized: "  réponse du Finder : \("\(f)")", comment: "Trace de la rubrique Ménage")) }
         for t in choisies {
             switch r[t.id] {
             case .jeté: vigie.trace("ménage", String(localized: "  à la corbeille : \(t.cheminCourt)", comment: "Trace de la rubrique Ménage"))

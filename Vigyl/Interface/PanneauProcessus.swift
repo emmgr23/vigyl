@@ -144,51 +144,6 @@ struct LigneApp: View {
     }
 }
 
-// MARK: - L'onglet Mémoire
-
-struct OngletMémoireDuPanneau: View {
-    let lecture: LectureActivité
-    /// 12 lignes : ce qui tient sans défiler dans le panneau ; le reste est dans Performance.
-    static let lignes = 12
-
-    var body: some View {
-        let groupes = Array(lecture.mémoire.groupes.prefix(Self.lignes))
-        VStack(alignment: .leading, spacing: 8) {
-            ÉtiquetteDeSection(titre: String(localized: "Mémoire", comment: "Tuile Performance"),
-                               précision: lecture.mémoire.pression.map { String(localized: "pression \(VuePerformance.motPression($0).lowercased(with: Langue.locale))", comment: "Panneau de la barre, onglet Mémoire") })
-            if groupes.isEmpty {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 80)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(groupes) { g in
-                        if g.simulateurs {
-                            LigneApp(nom: g.nom, cheminPaquet: g.cheminPaquet,
-                                     valeur: Octets.lisible(Int(clamping: g.octets)),
-                                     geste: String(localized: "Éteindre", comment: "Panneau de la barre, geste"),
-                                     symbole: "power.circle",
-                                     aide: String(localized: "Éteindre tous les iPhone et iPad simulés, ceux du Simulateur et ceux des aperçus d'Xcode. Clique une seconde fois pour confirmer.", comment: "Panneau de la barre, aide"),
-                                     agit: { Task { await lecture.mémoire.éteintLesSimulateurs(g) } })
-                        } else {
-                            LigneApp(nom: g.nom, cheminPaquet: g.cheminPaquet,
-                                     valeur: Octets.lisible(Int(clamping: g.octets)),
-                                     geste: String(localized: "Quitter", comment: "Panneau de la barre, geste"),
-                                     symbole: "xmark.circle",
-                                     aide: String(localized: "Quitter cette application, comme ⌘Q : elle peut te demander d'enregistrer. Clique une seconde fois pour confirmer.", comment: "Panneau de la barre, aide"),
-                                     agit: (g.pidApplication != nil && g.pidApplication != getpid()) ? { lecture.mémoire.quitte(g) } : nil)
-                        }
-                        if g.id != groupes.last?.id { Divider().padding(.leading, 40) }
-                    }
-                }
-                .clipShape(.rect(cornerRadius: 12, style: .continuous))
-                .surfaceDePanneau(rayon: 12)
-            }
-            Text("macOS et les pages web n'ont pas de bouton : ils ne se quittent pas d'ici.")
-                .font(.system(size: 11)).foregroundStyle(Thème.texteTertiaire)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
 // MARK: - L'onglet Activité
 
 struct OngletActivitéDuPanneau: View {

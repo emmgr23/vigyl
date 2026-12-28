@@ -66,12 +66,16 @@ actor Quarantaine {
             let r = try await Commande.lance("/bin/launchctl", ["bootout", "gui/\(getuid())/\(label)"])
             guard r.code == 0 || r.code == 113 else { throw Erreur.bootout(r.code, r.sortieNettoyée) }
         }
-        try FileManager.default.moveItem(at: origine, to: destination)
-
         let élément = ÉlémentQuarantaine(nom: destination.lastPathComponent, origine: chemin, label: label,
                                          date: ISO8601DateFormatter().string(from: horloge.maintenant()), motif: motif, relevé: relevé)
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        // Le manifeste D'ABORD : un fichier déplacé sans manifeste (disque plein, arrêt entre les
+        // deux) était en quarantaine sans que Vigyl le montre, donc sans bouton « Restaurer ».
         try Coffre.remplacer(try enc.encode(élément), à: manifeste(pour: élément))
+        do { try FileManager.default.moveItem(at: origine, to: destination) } catch {
+            try? FileManager.default.removeItem(at: manifeste(pour: élément))
+            throw error
+        }
         return élément
     }
 
@@ -81,11 +85,13 @@ actor Quarantaine {
         let origine = URL(fileURLWithPath: élément.origine)
         try FileManager.default.createDirectory(at: origine.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: source, to: origine)
+        // Le fichier est rendu : le manifeste part tout de suite. Gardé jusqu'après launchctl, un
+        // refus de launchctl laissait dans la liste un élément qui n'était plus en quarantaine.
+        try FileManager.default.removeItem(at: manifeste(pour: élément))
         if élément.label != nil, élément.origine.hasPrefix(NSHomeDirectory() + "/Library/LaunchAgents/") {
             let r = try await Commande.lance("/bin/launchctl", ["bootstrap", "gui/\(getuid())", élément.origine])
             guard r.code == 0 else { throw Erreur.bootstrap(r.code, r.sortieNettoyée) }
         }
-        try FileManager.default.removeItem(at: manifeste(pour: élément))
     }
 
     private func manifeste(pour élément: ÉlémentQuarantaine) -> URL {

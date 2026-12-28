@@ -81,4 +81,6 @@ nonisolated struct RemplacementDAdresse: Sendable, Identifiable, Equatable {
     /// Vrai quand l'adresse d'avant a été lue ; faux quand deux écritures sont tombées entre deux
     /// sondages et que seule la dernière, une adresse, a pu l'être.
     let vu: Bool
+    /// Faux quand macOS a refusé de vider le presse-papiers : la fausse adresse y est encore.
+    var vidé = true
 }

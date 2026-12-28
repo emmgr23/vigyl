@@ -8,17 +8,26 @@
 import Foundation
 
 nonisolated enum Octets {
+    /// DEUX BASES, COMME MACOS. Un fichier, un disque, un téléchargement : `.file`, 1 Ko vaut 1 000 octets, comme dans le
+    /// Finder et Réglages Système. La mémoire : `.memory`, 1 Ko vaut 1 024 octets, comme dans le Moniteur d'activité, où ce
+    /// Mac a 64 Go. Jusqu'au 27 décembre 2026 tout était en base 1 024, et le commentaire d'ici disait que le Finder comptait
+    /// ainsi : il compte en 1 000 depuis Mac OS X 10.6. Un disque de 994 Go s'affichait 926 Go, 7 % de moins que le Finder.
     private static let complet: ByteCountFormatter = {
         let f = ByteCountFormatter()
-        f.countStyle = .binary
+        f.countStyle = .file
+        return f
+    }()
+    private static let enMémoire: ByteCountFormatter = {
+        let f = ByteCountFormatter()
+        f.countStyle = .memory
         return f
     }()
 
     /// Pour un débit : ni octet ni demi-octet, la plus petite unité est le kilo-octet. Sous les
-    /// 1024 octets par seconde, un débit ne se lit pas, il clignote.
+    /// 1 000 octets par seconde, un débit ne se lit pas, il clignote.
     private static let large: ByteCountFormatter = {
         let f = ByteCountFormatter()
-        f.countStyle = .binary
+        f.countStyle = .file
         f.allowedUnits = [.useKB, .useMB, .useGB]
         // « 0 KB » et pas « Zero KB » : une colonne de chiffres ne prend pas de mot.
         f.allowsNonnumericFormatting = false
@@ -31,6 +40,11 @@ nonisolated enum Octets {
     /// que dans chacune des cinq vues qui affichaient des octets.
     static func lisible(_ n: Int) -> String {
         n == 0 ? "0" : complet.string(fromByteCount: Int64(n))
+    }
+
+    /// La mémoire vive et ce qu'elle déborde : la base du Moniteur d'activité.
+    static func mémoire(_ n: Int) -> String {
+        n == 0 ? "0" : enMémoire.string(fromByteCount: Int64(n))
     }
 
     static func débit(_ octetsParSeconde: Double) -> String {

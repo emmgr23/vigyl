@@ -9,135 +9,6 @@ import SwiftUI
 
 // MARK: Une ligne par chose regardée
 
-/// Ce qu'une ligne de l'accueil affiche. Le nombre et la date viennent TOUJOURS d'une mesure ;
-/// `nil` en date veut dire « ce capteur n'a jamais tourné », ce qui s'écrit et ne se cache pas.
-nonisolated struct ChoseRegardée: Identifiable, Sendable {
-    let id: String
-    let titre: String
-    let précision: String      // comment c'est lu, en une ligne
-    let valeur: String
-    let dernierPassage: Date?
-    let raisonAveugle: String?  // non nil quand le capteur ne voit rien, et il le dit (D5)
-    let capteur: CapteurID
-}
-
-/// Sept lignes pleine largeur coûtaient environ 380 points de hauteur pour porter sept nombres.
-/// En carreaux de 220 points de large, la même information tient sur une ou deux rangées selon la
-/// fenêtre, soit 90 à 180 points. C'est le même contenu, exactement, rangé autrement : rien n'est
-/// retiré, et la valeur reste l'élément le plus gros du carreau.
-///
-/// Le point vert n'est JAMAIS seul : le délai est écrit à côté, en toutes lettres. C'est la règle
-/// des couleurs du projet, et elle vaut ici comme ailleurs.
-struct CarreauRegardé: View {
-    let chose: ChoseRegardée
-    let maintenant: Date
-    let ouvre: () -> Void
-
-    /// 10 secondes, comme `LigneRegardée` : au delà, un capteur qui passe toutes les 2 s a raté
-    /// quatre tours et le point s'éteint.
-    private static let fraîcheur: TimeInterval = 10
-
-    private var frais: Bool {
-        guard let d = chose.dernierPassage else { return false }
-        return maintenant.timeIntervalSince(d) < Self.fraîcheur
-    }
-
-    private var quand: String {
-        guard let d = chose.dernierPassage else { return String(localized: "jamais", comment: "Dernier passage d'un capteur") }
-        return maintenant.timeIntervalSince(d) < 2 ? String(localized: "à l'instant", comment: "Texte de Vigyl") : Relatif.texte(d, depuis: maintenant)
-    }
-
-    var body: some View {
-        Button(action: ouvre) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(chose.valeur)
-                        .font(.system(.title2, design: .rounded).weight(.medium).monospacedDigit())
-                        .foregroundStyle(chose.raisonAveugle == nil ? Color.primary : Color.orange)
-                    Spacer(minLength: 4)
-                    Circle()
-                        .fill(frais ? Color.green : Color.secondary.opacity(0.4))
-                        .frame(width: 6, height: 6)
-                    Text(quand)
-                        .font(.caption2).foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                }
-                Text(chose.titre)
-                    .font(.callout.weight(.medium)).foregroundStyle(.primary)
-                    .lineLimit(1).truncationMode(.tail)
-                Text(chose.raisonAveugle ?? chose.précision)
-                    .font(.caption2)
-                    .foregroundStyle(chose.raisonAveugle == nil ? Color.secondary : Color.orange)
-                    .lineLimit(1).truncationMode(.tail)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(Thème.relief, in: .rect(cornerRadius: 10, style: .continuous))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help("\(chose.titre) : \(chose.raisonAveugle ?? chose.précision). Dernier passage \(quand).")
-    }
-}
-
-/// Une ligne. Le point vert n'est JAMAIS seul : le délai est écrit à côté, en toutes lettres.
-/// C'est la règle des couleurs du projet, et elle vaut ici comme ailleurs.
-struct LigneRegardée: View {
-    let chose: ChoseRegardée
-    let maintenant: Date
-    let ouvre: () -> Void
-
-    /// 10 secondes : au delà, un capteur qui passe toutes les 2 s a raté quatre tours, et le point
-    /// s'éteint. En deçà, il bat. C'est le seuil qui rend un capteur endormi visible sans le dire.
-    private static let fraîcheur: TimeInterval = 10
-
-    private var frais: Bool {
-        guard let d = chose.dernierPassage else { return false }
-        return maintenant.timeIntervalSince(d) < Self.fraîcheur
-    }
-
-    private var quand: String {
-        guard let d = chose.dernierPassage else { return String(localized: "jamais", comment: "Dernier passage d'un capteur") }
-        let écart = maintenant.timeIntervalSince(d)
-        if écart < 2 { return String(localized: "à l'instant", comment: "Texte de Vigyl") }
-        return Relatif.texte(d, depuis: maintenant)
-    }
-
-    var body: some View {
-        Button(action: ouvre) {
-            HStack(alignment: .center, spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(chose.titre).font(.body.weight(.medium)).foregroundStyle(.primary)
-                    Text(chose.raisonAveugle ?? chose.précision)
-                        .font(.caption)
-                        .foregroundStyle(chose.raisonAveugle == nil ? Color.secondary : Color.orange)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 10)
-                Text(chose.valeur)
-                    .font(.system(.title3, design: .rounded).weight(.medium).monospacedDigit())
-                    .foregroundStyle(.primary)
-                    .frame(minWidth: 84, alignment: .trailing)
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(frais ? Color.green : Color.secondary.opacity(0.45))
-                        .frame(width: 6, height: 6)
-                    Text(quand)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(frais ? Color.green : Color.secondary)
-                }
-                .frame(minWidth: 96, alignment: .trailing)
-            }
-            .padding(.vertical, 11)
-            .padding(.horizontal, 16)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .explicable(.élémentInterface(clé: "accueil.\(chose.id)"))
-    }
-}
-
 // MARK: La carte des règles d'Apple
 
 /// LA CARTE QUI PORTE LE PLUS. C'est l'écran que tous les antivirus mettent en avant, sauf que
@@ -223,7 +94,7 @@ struct CarteRèglesDApple: View {
                 if !r.familles.isEmpty { lesFamilles(r.familles) }
             } else {
                 // D5 : un capteur qui ne voit rien n'est JAMAIS vert, et il dit pourquoi.
-                Label("Les règles ne sont pas chargées. Vigyl ne lit rien du contenu des fichiers tant que c'est le cas, et elle le dit plutôt que de laisser croire le contraire.",
+                Label("Les règles ne sont pas chargées. Vigyl ne lit rien du contenu des fichiers tant que c'est le cas, et il le dit plutôt que de laisser croire le contraire.",
                       systemImage: "eye.slash")
                     .font(.callout).foregroundStyle(Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -383,14 +254,14 @@ struct CarteRèglesDApple: View {
 
     private var leRescan: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Quand Apple publie une version, Vigyl repasse les nouvelles règles sur ce qu'elle a déjà vu entrer, pas sur ton disque.")
+            Text("Quand Apple publie une version, Vigyl repasse les nouvelles règles sur ce qu'il a déjà vu entrer, pas sur ton disque.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(phraseDuDernierPassage)
                 .font(.callout)
                 .foregroundStyle(ontRéagi > 0 ? Color.orange : Color.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Vigyl ne parcourt jamais ton disque entier. Elle sait déjà ce qui est arrivé, et quand. « Aucune règle n'a réagi » est une mesure ; « ce fichier est sain » est une promesse que Vigyl ne fait pas.")
+            Text("Vigyl ne parcourt jamais ton disque entier. Il sait déjà ce qui est arrivé, et quand. « Aucune règle n'a réagi » est une mesure ; « ce fichier est sain » est une promesse que Vigyl ne fait pas.")
                 .font(.caption).foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -547,165 +418,5 @@ nonisolated struct PointDAttention: Identifiable, Sendable {
     var extrait: String? = nil
     var sujet: SujetExplicable? = nil
     var sujetÀExpliquer: SujetExplicable? { sujet ?? relevé.map { .relevé(id: $0) } }
-}
-
-/// LE VERDICT, EN MOTS SIMPLES, EN TÊTE DE L'ACCUEIL. Même demande du 6 octobre 2026. Avant, la
-/// seule trace d'une alerte sur l'accueil était une phrase de corps de texte, orange, sous le titre :
-/// lisible pour qui sait déjà quoi chercher. Trois tons seulement, et le calme n'est jamais vert ni
-/// « protégé » (D5) : Vigyl dit ce qu'il voit, pas que le Mac est sain.
-struct BandeauDeVigilance: View {
-    enum Ton { case calme, àRegarder, alerte }
-    let ton: Ton
-    let titre: String
-    let phrase: String
-    var libelléAction: String = ""
-    var action: (() -> Void)? = nil
-
-    private var teinte: Color {
-        switch ton {
-        case .calme: .secondary
-        case .àRegarder: .orange
-        case .alerte: .red
-        }
-    }
-
-    private var symbole: String {
-        switch ton {
-        case .calme: "eye"
-        case .àRegarder: "exclamationmark.circle.fill"
-        case .alerte: "exclamationmark.octagon.fill"
-        }
-    }
-
-    var body: some View {
-        if let action {
-            Button(action: action) { contenu.contentShape(.rect(cornerRadius: 14)) }
-                .buttonStyle(.plain)
-        } else {
-            contenu
-        }
-    }
-
-    private var contenu: some View {
-        HStack(alignment: .center, spacing: 14) {
-            Image(systemName: symbole)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(teinte)
-                .frame(width: 28)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(titre)
-                    .font(.system(.title3, design: .rounded).weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(phrase)
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 12)
-            if action != nil, !libelléAction.isEmpty {
-                HStack(spacing: 4) {
-                    Text(libelléAction)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                }
-                .font(.callout.weight(.medium))
-                .foregroundStyle(ton == .calme ? Color.accentColor : teinte)
-                .fixedSize()
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // Données sur fond opaque, pas de verre. 10 % de teinte : assez pour qu'une alerte se voie
-        // d'un regard en mode clair comme en mode sombre, pas assez pour couvrir le texte.
-        .background(teinte.opacity(ton == .calme ? 0.06 : 0.10), in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(teinte.opacity(0.25), lineWidth: 1))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct LignePointDAttention: View {
-    let point: PointDAttention
-    let ouvre: () -> Void
-    /// « J'ai vu », seulement pour les alertes qui n'ont pas de geste dans leur rubrique.
-    var marqueVu: (() -> Void)? = nil
-    /// Ouvre le journal de bord sur le fait de cette carte : revenir sur ce qui s'est passé.
-    var ouvreJournal: (() -> Void)? = nil
-
-    private var teinte: Color { point.grave ? .red : .orange }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            // Le contenu ouvre la rubrique ; « J'ai vu » est un bouton à part, à droite, et non un
-            // bouton dans un bouton, dont le clic irait à l'un ou à l'autre selon la version.
-            Button(action: ouvre) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        // 15 points : le nom de la chose est ce qui doit se lire en premier, et à
-                        // la taille du corps de texte il se noyait dans la phrase qui le suit.
-                        Text(point.titre)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let i = point.identifiant, !i.isEmpty {
-                            Text(i).font(.caption2.monospaced()).foregroundStyle(.tertiary)
-                                .lineLimit(1).truncationMode(.middle)
-                                .textSelection(.enabled)
-                        }
-                    }
-                    Text(point.pourquoi)
-                        .font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let extrait = point.extrait { ExtraitDeCommande(texte: extrait) }
-                    if let conseil = point.conseil {
-                        // En couleur du texte et non en gris : c'est la ligne qu'un débutant lit.
-                        Text("**Que faire :** \(conseil)")
-                            .font(.callout).foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 3)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            VStack(alignment: .trailing, spacing: 8) {
-                Text(point.étiquette)
-                    .font(.caption2.weight(.semibold))
-                    .textCase(.uppercase).kerning(0.6)
-                    .foregroundStyle(teinte)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .overlay(Capsule().strokeBorder(teinte, lineWidth: 1))
-                    .fixedSize()
-                if let marqueVu {
-                    Button("J'ai vu", action: marqueVu)
-                        .buttonStyle(.glass)
-                        .controlSize(.small)
-                        .help(String(localized: "Retire cette alerte de l'accueil. Le Journal la garde.", comment: "Aide du bouton J'ai vu d'une alerte de l'accueil"))
-                }
-                if let ouvreJournal {
-                    Button(action: ouvreJournal) {
-                        Label("Journal de bord", systemImage: "clock.arrow.circlepath")
-                    }
-                    .buttonStyle(.link)
-                    .font(.caption)
-                    .help(String(localized: "Revoir ce qui s'est passé exactement, et à quel moment.", comment: "Aide du lien Journal de bord d'une carte de l'accueil"))
-                }
-            }
-        }
-        // 10 points au lieu de 13 : avec deux lignes de texte au lieu de trois, l'air d'origine
-        // rendait l'entrée plus haute que son contenu.
-        .padding(.vertical, 10)
-        .padding(.leading, 15)
-        .padding(.trailing, 14)
-        // Haut ET large : dans la grille de l'accueil, deux entrées côte à côte prennent la
-        // hauteur de la plus haute, sinon leurs fonds finissent à deux hauteurs différentes.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Thème.relief, in: .rect(cornerRadius: 10, style: .continuous))
-        .overlay(alignment: .leading) {
-            UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 10,
-                                   bottomTrailingRadius: 0, topTrailingRadius: 0)
-                .fill(teinte)
-                .frame(width: 3)
-        }
-        .explicable(.élémentInterface(clé: "accueil.attention"))
-    }
 }
 

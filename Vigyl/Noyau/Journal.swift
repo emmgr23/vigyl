@@ -10,13 +10,25 @@
 import Foundation
 import CryptoKit
 
-nonisolated enum ErreurJournal: Error, Sendable {
+nonisolated enum ErreurJournal: LocalizedError, Sendable {
     case ouverture(chemin: String, errno: Int32)
     case écriture(errno: Int32)
     case synchronisation(errno: Int32)
     case encodage(String)
     case lecture(chemin: String, détail: String)
     case autreÉcrivain(chemin: String)
+
+    /// Pour l'écran : sans elle, macOS écrivait « The operation couldn't be completed (error 4) ».
+    var errorDescription: String? {
+        func raison(_ e: Int32) -> String { String(cString: strerror(e)) }
+        return switch self {
+        case .ouverture(let c, let e): String(localized: "\((c as NSString).lastPathComponent) ne s'ouvre pas : \(raison(e)).", comment: "Erreur d'un fichier de Vigyl")
+        case .écriture(let e), .synchronisation(let e): String(localized: "Écriture refusée : \(raison(e)).", comment: "Erreur d'un fichier de Vigyl")
+        case .encodage(let d): String(localized: "Écriture impossible : \(d)", comment: "Erreur d'un fichier de Vigyl")
+        case .lecture(let c, _): String(localized: "\((c as NSString).lastPathComponent) est illisible : son contenu n'a pas la forme attendue.", comment: "Erreur d'un fichier de Vigyl")
+        case .autreÉcrivain(let c): String(localized: "\((c as NSString).lastPathComponent) est déjà tenu par une autre copie de Vigyl.", comment: "Erreur d'un fichier de Vigyl")
+        }
+    }
 }
 
 /// Résultat d'une vérification de chaîne. Un défaut est nommé, jamais résumé en booléen seul.
@@ -35,6 +47,12 @@ nonisolated struct IntégritéChaîne: Sendable, Equatable {
         let attendue: String
         let trouvée: String
     }
+}
+
+/// Ce que l'ouverture a dû faire, pour le log.
+nonisolated struct OuvertureJournal: Sendable, Equatable {
+    var octetsInachevés = 0
+    var joursÀLaCorbeille = 0
 }
 
 /// Un acteur, parce que cinq capteurs et l'extension y écrivent, et qu'en
@@ -77,11 +95,66 @@ actor Journal {
 
     /// Ouvre le journal et retrouve la tête de chaîne depuis le disque.
     /// La tête est relue depuis la dernière ligne du dernier fichier, jamais depuis un compteur à part (D30).
-    func ouvre() throws {
+    /// Rend les faits à dire au log : une fin de fichier réparée, d'anciens jours mis à la Corbeille.
+    @discardableResult
+    func ouvre() throws -> OuvertureJournal {
         try FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try prendsLeVerrou()
+        var faits = OuvertureJournal()
+        faits.octetsInachevés = try retireUneLigneInachevée()
+        faits.joursÀLaCorbeille = rangeLesVieuxJours()
         tête = try têteDepuisLeDisque()
         try ouvreFichierDuJour()
+        return faits
+    }
+
+    /// UNE LIGNE INACHEVÉE EN FIN DE FICHIER : le Mac s'est éteint pendant l'écriture. Elle n'a jamais
+    /// compté dans la chaîne. Laissée là, la ligne suivante s'y collait, et plus rien ne se lisait :
+    /// ni la vérification, ni la liste, ni le journal de bord. Seul le dernier fichier peut en avoir.
+    private func retireUneLigneInachevée() throws -> Int {
+        guard let dernier = try fichiersTriés().last else { return 0 }
+        let données = try Data(contentsOf: dernier)
+        guard let fin = données.last, fin != 0x0A else { return 0 }
+        let garde = données.lastIndex(of: 0x0A).map { $0 + 1 } ?? 0
+        guard truncate(dernier.path, off_t(garde)) == 0 else { throw ErreurJournal.écriture(errno: errno) }
+        return données.count - garde
+    }
+
+    /// 90 JOURS, ET L'ANCRE. La constante existait depuis septembre, rien ne l'appliquait : 8 640
+    /// lignes par jour, toutes relues à chaque lancement, pour toujours. Les jours plus vieux vont à
+    /// la CORBEILLE, jamais effacés. L'ancre garde l'empreinte de la dernière ligne partie : la
+    /// première ligne restante doit la citer, donc un jour retiré par quelqu'un d'autre se voit.
+    /// L'ancre s'écrit AVANT le départ : un arrêt entre les deux laisse des fichiers en trop, que
+    /// `àVérifier` ignore, jamais une chaîne sans début.
+    private func rangeLesVieuxJours() -> Int {
+        guard let fichiers = try? fichiersTriés() else { return 0 }
+        let limite = nomDuJour(horloge.maintenant().addingTimeInterval(-Double(Self.rétentionJours) * 86_400)) + ".jsonl"
+        let vieux = fichiers.filter { $0.lastPathComponent < limite }
+        // Il doit rester un fichier : sinon la tête de chaîne partirait avec.
+        guard !vieux.isEmpty, let premier = fichiers.first(where: { $0.lastPathComponent >= limite }) else { return 0 }
+        do {
+            var empreinte: String?
+            for fichier in vieux.reversed() where empreinte == nil { empreinte = try Self.dernièreLigne(de: fichier).map(Self.empreinte) }
+            // Que des fichiers vides ou déjà hors ancre : l'ancre d'avant reste la bonne.
+            if let empreinte { try Coffre.remplacer(try JSONEncoder().encode(Ancre(premier: premier.lastPathComponent, empreinte: empreinte)), à: fichierAncre) }
+        } catch { return 0 }
+        var partis = 0
+        for v in vieux where (try? FileManager.default.trashItem(at: v, resultingItemURL: nil)) != nil { partis += 1 }
+        return partis
+    }
+
+    private struct Ancre: Codable { let premier: String; let empreinte: String }
+    private var fichierAncre: URL { dossier.appendingPathComponent("ancre.json") }
+
+    /// Les fichiers à vérifier et l'empreinte que cite la première ligne.
+    private func àVérifier() throws -> (fichiers: [URL], départ: String) {
+        let tous = try fichiersTriés()
+        guard let d = try? Data(contentsOf: fichierAncre), let a = try? JSONDecoder().decode(Ancre.self, from: d) else { return (tous, Journal.genèse) }
+        return (tous.filter { $0.lastPathComponent >= a.premier }, a.empreinte)
+    }
+
+    private static func dernièreLigne(de fichier: URL) throws -> Data? {
+        try Data(contentsOf: fichier).split(separator: 0x0A).last { !$0.isEmpty }
     }
 
     /// Un seul écrivain par journal. Incident du 5 septembre 2026 : une deuxième instance lancée
@@ -129,12 +202,13 @@ actor Journal {
     }
 
     private func têteDepuisLeDisque() throws -> String {
-        guard let dernier = try fichiersTriés().last else { return Journal.genèse }
-        let données = try Data(contentsOf: dernier)
-        guard let dernièreLigne = données.split(separator: 0x0A).last(where: { !$0.isEmpty }) else {
-            return Journal.genèse
+        // On remonte les fichiers VIDES : `ouvreFichierDuJour` crée le fichier avant la première
+        // ligne. Quitter Vigyl juste après minuit laissait un fichier vide, la tête repartait de
+        // « genèse », et la chaîne était annoncée cassée au lancement suivant.
+        for fichier in try fichiersTriés().reversed() {
+            if let ligne = try Self.dernièreLigne(de: fichier) { return Journal.empreinte(ligne) }
         }
-        return Journal.empreinte(dernièreLigne)
+        return Journal.genèse
     }
 
     // MARK: Écriture
@@ -160,12 +234,19 @@ actor Journal {
 
         var tampon = ligne
         tampon.append(0x0A)
+        let avant = lseek(descripteur, 0, SEEK_END)
         let écrit = tampon.withUnsafeBytes { write(descripteur, $0.baseAddress, $0.count) }
-        guard écrit == tampon.count else { throw ErreurJournal.écriture(errno: errno) }
+        guard écrit == tampon.count else {
+            let code = errno
+            // Disque plein au milieu d'une ligne : le bout écrit s'en va, sinon la suivante s'y colle.
+            if écrit > 0, avant >= 0 { ftruncate(descripteur, avant) }
+            throw ErreurJournal.écriture(errno: code)
+        }
+        // La tête avance dès que la ligne est DANS le fichier. Avancée après la synchronisation, une
+        // synchronisation refusée laissait la ligne écrite et la suivante citait celle d'avant.
+        tête = Journal.empreinte(ligne)
         // F_FULLFSYNC et non fsync : sur APFS, seul le premier attend le disque.
         guard fcntl(descripteur, F_FULLFSYNC) == 0 else { throw ErreurJournal.synchronisation(errno: errno) }
-
-        tête = Journal.empreinte(ligne)
         return relevé
     }
 
@@ -176,9 +257,10 @@ actor Journal {
         var résultat: [Relevé] = []
         for fichier in try fichiersTriés().reversed() {
             let données = try Data(contentsOf: fichier)
+            // Une ligne illisible se SAUTE ici, et se dit dans `vérifie`, qui la nomme : une seule
+            // ligne abîmée vidait la liste entière.
             for ligne in données.split(separator: 0x0A).reversed() where !ligne.isEmpty {
-                do { résultat.append(try décodeur.decode(Relevé.self, from: ligne)) }
-                catch { throw ErreurJournal.lecture(chemin: fichier.lastPathComponent, détail: String(describing: error)) }
+                if let r = try? décodeur.decode(Relevé.self, from: ligne) { résultat.append(r) }
                 if résultat.count >= nombre { return résultat }
             }
         }
@@ -196,7 +278,10 @@ actor Journal {
         let décodeur = JSONDecoder()
         décodeur.dateDecodingStrategy = .millisecondsSince1970
         // Les clés sont triées et sans espace (`encodeur`), la forme est donc fixe.
-        let battement = Data(#""trace":"battement""#.utf8)
+        let battement = Data(#""trace":"battement""#.utf8), noté = Data(#""niveau":1"#.utf8)
+        // LE MAXIMUM NE COMPTE QUE LE BRUIT. Le 24 décembre 2026 a écrit 3 963 faits à lui seul : les 5 000 derniers tenaient en
+        // quatre jours, et une alerte de la semaine d'avant quittait une page qui dit « ces 30 derniers jours ».
+        var ordinaires = 0
         let fichiers = try FileManager.default.contentsOfDirectory(at: dossier, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "jsonl" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
@@ -206,9 +291,12 @@ actor Journal {
             if let fin = données.lastIndex(of: 0x0A), fin < données.endIndex - 1 { données = données[...fin] }
             for ligne in données.split(separator: 0x0A).reversed() where !ligne.isEmpty {
                 if ligne.range(of: battement) != nil { continue }
-                do { résultat.append(try décodeur.decode(Relevé.self, from: ligne)) }
-                catch { throw ErreurJournal.lecture(chemin: fichier.lastPathComponent, détail: String(describing: error)) }
-                if résultat.count >= maximum { return résultat }
+                let ordinaire = ligne.range(of: noté) != nil
+                if ordinaire, ordinaires >= maximum { continue }
+                guard let r = try? décodeur.decode(Relevé.self, from: ligne) else { continue }
+                résultat.append(r)
+                if ordinaire { ordinaires += 1 }
+                if résultat.count >= maximum * 2 { return résultat }
             }
         }
         return résultat
@@ -217,19 +305,22 @@ actor Journal {
     /// Recalcule toute la chaîne depuis le disque. Coût linéaire en nombre de lignes,
     /// lancé au démarrage et une fois par jour, hors de l'acteur principal.
     func vérifie() throws -> IntégritéChaîne {
-        var attendue = Journal.genèse
+        let (fichiers, départ) = try àVérifier()
+        var attendue = départ
         var lignes = 0
         var cassure: IntégritéChaîne.Cassure?
-        let fichiers = try fichiersTriés()
         boucle: for fichier in fichiers {
             let données = try Data(contentsOf: fichier)
             var numéro = 0
             for ligne in données.split(separator: 0x0A) where !ligne.isEmpty {
                 numéro += 1
                 lignes += 1
-                let relevé: Relevé
-                do { relevé = try décodeur.decode(Relevé.self, from: ligne) }
-                catch { throw ErreurJournal.lecture(chemin: fichier.lastPathComponent, détail: String(describing: error)) }
+                guard let relevé = try? décodeur.decode(Relevé.self, from: ligne) else {
+                    // Une ligne abîmée EST une cassure, pas une vérification impossible.
+                    cassure = .init(fichier: fichier.lastPathComponent, numéroLigne: numéro, attendue: attendue,
+                                    trouvée: String(localized: "ligne illisible", comment: "Ce qu'une vérification du journal a trouvé"))
+                    break boucle
+                }
                 if relevé.empreintePrécédente != attendue {
                     cassure = .init(fichier: fichier.lastPathComponent, numéroLigne: numéro, attendue: attendue, trouvée: relevé.empreintePrécédente)
                     break boucle
@@ -246,8 +337,9 @@ actor Journal {
     /// Écrit à côté puis remplace, fichier par fichier, sous le verrou que cet acteur détient.
     /// N'existe pas en Release : en production, une chaîne cassée est un fait, pas un défaut à cacher.
     func rechaîne() throws -> IntégritéChaîne {
-        var précédente = Journal.genèse
-        for fichier in try fichiersTriés() {
+        let (fichiers, départ) = try àVérifier()
+        var précédente = départ
+        for fichier in fichiers {
             let données = try Data(contentsOf: fichier)
             var sortie = Data()
             for ligne in données.split(separator: 0x0A) where !ligne.isEmpty {

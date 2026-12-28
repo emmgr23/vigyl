@@ -40,6 +40,7 @@ nonisolated struct TraceDApp: Sendable, Identifiable, Hashable {
 
     var cheminCourt: String { id.replacingOccurrences(of: NSHomeDirectory(), with: "~") }
     var nom: String { (id as NSString).lastPathComponent }
+    var sensible: Bool { lieu != .application && RèglesDeNettoyage.estSensible(nom) }
 }
 
 nonisolated struct RapportDeTraces: Sendable {
@@ -79,7 +80,7 @@ nonisolated enum Désinstallation {
             return String(localized: "C'est une app d'Apple. macOS la protège, et certaines lui sont nécessaires.", comment: "Désinstallation refusée")
         }
         if id == Bundle.main.bundleIdentifier || chemin == Bundle.main.bundlePath {
-            return String(localized: "Vigyl ne se désinstalle pas lui même : quitte le, puis jette le dans le Finder.", comment: "Désinstallation refusée")
+            return String(localized: "Vigyl ne se désinstalle pas lui-même : quitte-le, puis jette-le dans le Finder.", comment: "Désinstallation refusée")
         }
         return nil
     }
@@ -341,7 +342,7 @@ nonisolated enum Désinstallation {
         let triées = traces.sorted { a, b in
             a.lieu != b.lieu ? a.lieu < b.lieu : (a.octets ?? 0) > (b.octets ?? 0)
         }
-        return RapportDeTraces(app: app, nom: (info["CFBundleDisplayName"] as? String) ?? (info["CFBundleName"] as? String) ?? nomFichier,
+        return RapportDeTraces(app: app, nom: IndexDesApps.nom(info) ?? nomFichier,
                                identifiant: paquet?.bundleIdentifier, version: info["CFBundleShortVersionString"] as? String,
                                équipe: s.équipe, traces: triées, reçus: reçus, cask: cask,
                                extensionsSystème: extensionsSystème, refusés: refusés, durée: horloge.now - début)
@@ -352,7 +353,8 @@ nonisolated enum Désinstallation {
     private static func lienParIdentifiant(_ nom: String, _ s: Signes) -> String? {
         let k = nom.lowercased()
         for id in s.identifiants {
-            if k == id || k.hasPrefix(id + ".") || k == "group." + id
+            // « group.net.whatsapp.WhatsApp.shared » : le groupe de l'app, avec un nom à elle derrière.
+            if k == id || k.hasPrefix(id + ".") || k == "group." + id || k.hasPrefix("group." + id + ".")
                 || (s.équipe.map { k == $0.lowercased() + "." + id } ?? false) {
                 return String(localized: "porte son identifiant \(id)", comment: "Raison d'une trace d'app")
             }
@@ -492,51 +494,93 @@ nonisolated enum Désinstallation {
     /// Les programmes en cours dont l'exécutable est DANS le paquet de l'app : l'app, ses aides
     /// (« Pinokio Helper (Renderer) »), ses agents. Jeter le paquet pendant qu'ils tournent les
     /// laisse vivre jusqu'à leur fin, et certains se relancent.
-    static func enCours(_ app: String) -> [ProcessusVu] {
-        Processus.tous(avecArguments: true).filter { $0.uid == getuid() && $0.chemin.hasPrefix(app + "/") }
+    /// Une seule lecture des programmes pour toutes les apps.
+    static func enCours(_ apps: [String]) -> [String: [ProcessusVu]] {
+        let tous = Processus.tous(avecArguments: true).filter { $0.uid == getuid() }
+        var d: [String: [ProcessusVu]] = [:]
+        for a in apps { let l = tous.filter { $0.chemin.hasPrefix(a + "/") }; if !l.isEmpty { d[a] = l } }
+        return d
     }
 
     // MARK: Le jet
 
-    /// Met chaque trace cochée à la corbeille, les agents arrêtés d'abord, le paquet en dernier.
-    /// Une trace interdite ou au système est refusée ici aussi, même si l'interface l'a laissée passer.
+    /// Ce qu'il advient de chaque chemin, et la réponse du Finder s'il a fallu passer par lui.
+    struct Bilan: Sendable { var résultats: [String: RésultatDeJet] = [:]; var finder: CorbeilleDuFinder.Issue? }
+
     @concurrent
-    static func jette(_ traces: [TraceDApp]) async -> [String: RésultatDeJet] {
-        var résultats: [String: RésultatDeJet] = [:]
-        let ordre = traces.filter(\.agent) + traces.filter { !$0.agent && $0.lieu != .application } + traces.filter { $0.lieu == .application }
-        for t in ordre {
-            if interdit(t.id) || t.lieu == .système && !t.àToi {
-                résultats[t.id] = .refusé(String(localized: "Vigyl ne jette pas ce chemin.", comment: "Refus d'une trace"))
-                continue
-            }
-            if t.agent {
-                // Arrêté avant d'être jeté : sinon launchd relance un programme absent. `try?` :
-                // un agent déjà arrêté rend une erreur sans conséquence.
-                _ = try? await Commande.lance("/bin/launchctl", ["bootout", "gui/\(getuid())", t.id])
-            }
+    static func jette(_ parApp: [(app: String, traces: [TraceDApp])],
+                      finder: @Sendable ([String]) async -> CorbeilleDuFinder.Issue = CorbeilleDuFinder.jette) async -> Bilan {
+        var b = Bilan()
+        let fm = FileManager.default
+        /// Vrai si macOS a refusé pour une question de droit : le Finder, lui, peut le demander.
+        func essaie(_ t: TraceDApp) -> Bool {
             do {
-                try FileManager.default.trashItem(at: URL(fileURLWithPath: t.id), resultingItemURL: nil)
-                résultats[t.id] = FileManager.default.fileExists(atPath: t.id)
-                    ? .refusé(String(localized: "Toujours là après la corbeille.", comment: "Refus d'une trace"))
-                    : .jeté
+                try fm.trashItem(at: URL(fileURLWithPath: t.id), resultingItemURL: nil)
+                b.résultats[t.id] = fm.fileExists(atPath: t.id)
+                    ? .refusé(String(localized: "Toujours là après la corbeille.", comment: "Refus d'une trace")) : .jeté
+                return false
             } catch {
-                résultats[t.id] = .refusé(explication(error, t))
+                b.résultats[t.id] = .refusé(explication(error, t))
+                return refusDeDroit(error)
             }
         }
-        return résultats
+
+        // 1. Les paquets des apps, et tout ce qui est au système.
+        var auFinder: [String] = []
+        for t in parApp.flatMap(\.traces) where b.résultats[t.id] == nil {
+            if interdit(t.id) {
+                b.résultats[t.id] = .refusé(String(localized: "Vigyl ne jette pas ce chemin.", comment: "Refus d'une trace"))
+            } else if !t.àToi {
+                if !auFinder.contains(t.id) { auFinder.append(t.id) }
+            } else if t.lieu == .application, essaie(t) { auFinder.append(t.id) }
+        }
+        if !auFinder.isEmpty {
+            let issue = await finder(auFinder)
+            b.finder = issue
+            // Le Finder peut n'en avoir fait qu'une partie : c'est le disque qui répond, pas son code.
+            for c in auFinder { b.résultats[c] = fm.fileExists(atPath: c) ? .refusé(pourquoi(issue)) : .jeté }
+        }
+
+        // 2. Le reste, app par app : les agents d'abord, arrêtés avant d'être jetés, sinon launchd relance
+        // un programme absent.
+        for (app, traces) in parApp {
+            let reste = traces.filter { $0.àToi && $0.lieu != .application && b.résultats[$0.id] == nil }
+            if let r = b.résultats[app], r != .jeté {
+                for t in reste { b.résultats[t.id] = .refusé(String(localized: "Laissé en place : l'app est toujours là.", comment: "Refus d'une trace")) }
+                continue
+            }
+            for t in reste.filter(\.agent) + reste.filter({ !$0.agent }) {
+                // `try?` : un agent déjà arrêté rend une erreur sans conséquence.
+                if t.agent { _ = try? await Commande.lance("/bin/launchctl", ["bootout", "gui/\(getuid())", t.id]) }
+                _ = essaie(t)
+            }
+        }
+        return b
+    }
+
+    private static func pourquoi(_ i: CorbeilleDuFinder.Issue) -> String {
+        switch i {
+        case .annulé: String(localized: "Tu as annulé dans la fenêtre du Finder.", comment: "Refus d'une trace")
+        case .interdit: String(localized: "macOS n'autorise pas Vigyl à demander au Finder. Autorise le dans Réglages Système, Confidentialité et sécurité, Automatisation, ou jette l'app dans le Finder.", comment: "Refus d'une trace")
+        case .fait: String(localized: "Toujours là après la corbeille.", comment: "Refus d'une trace")
+        case .échec(let n): String(localized: "Le Finder a refusé, erreur \(n). Jette-le dans le Finder.", comment: "Refus d'une trace ; un numéro d'erreur")
+        }
+    }
+
+    private static func refusDeDroit(_ erreur: Error) -> Bool {
+        let e = erreur as NSError
+        let sousJacente = e.userInfo[NSUnderlyingErrorKey] as? NSError
+        return e.code == NSFileWriteNoPermissionError || sousJacente?.code == Int(EPERM) || sousJacente?.code == Int(EACCES)
     }
 
     private static func explication(_ erreur: Error, _ t: TraceDApp) -> String {
-        let e = erreur as NSError
-        let sousJacente = e.userInfo[NSUnderlyingErrorKey] as? NSError
-        let permission = e.code == NSFileWriteNoPermissionError || sousJacente?.code == Int(EPERM) || sousJacente?.code == Int(EACCES)
-        guard permission else { return e.localizedDescription }
+        guard refusDeDroit(erreur) else { return erreur.localizedDescription }
         if t.lieu == .application {
             return String(localized: "macOS a refusé. Autorise Vigyl dans Réglages Système, Confidentialité et sécurité, Gestion des apps, ou jette l'app dans le Finder.", comment: "Refus d'une trace")
         }
         if t.id.contains("/Library/Containers/") || t.id.contains("/Library/Group Containers/") {
             return String(localized: "macOS protège les données de cette app contre les autres apps. Jette ce dossier dans le Finder.", comment: "Refus d'une trace")
         }
-        return String(localized: "macOS a refusé. Jette le dans le Finder.", comment: "Refus d'une trace")
+        return String(localized: "macOS a refusé. Jette-le dans le Finder.", comment: "Refus d'une trace")
     }
 }

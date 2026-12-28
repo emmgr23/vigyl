@@ -25,5 +25,22 @@
 	<array>
 		<string>4YP5DUU8MU.com.emm.Vigyl</string>
 	</array>
+	<!-- Parler au Finder, ajouté le 23 décembre 2026 pour la désinstallation : une app de l'App Store
+	     appartient au système, et seul le Finder sait la mettre à la corbeille en demandant lui même le
+	     mot de passe (CorbeilleDuFinder.swift). macOS demande l'accord d'emm la première fois. -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<!-- CloudKit, ajouté le 27 décembre 2026 : les signalements et les idées (Noyau/Retours.swift). Une app signée
+	     Developer ID n'a droit qu'à l'environnement de production, lu dans le profil régénéré le même jour. -->
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudKit</string>
+	</array>
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>iCloud.com.emm.Vigyl</string>
+	</array>
+	<key>com.apple.developer.icloud-container-environment</key>
+	<string>Production</string>
 </dict>
 </plist>

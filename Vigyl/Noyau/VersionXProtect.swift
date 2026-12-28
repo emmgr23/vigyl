@@ -50,7 +50,9 @@ nonisolated struct VersionXProtect: Sendable, Equatable {
     }
 
     func jours(depuis maintenant: Date) -> Int {
-        Int(maintenant.timeIntervalSince(installéeLe) / 86_400)
+        // Des jours du calendrier : à 23 heures d'écart, « installée aujourd'hui » était faux dès minuit passé.
+        let c = Calendar.current
+        return max(0, c.dateComponents([.day], from: c.startOfDay(for: installéeLe), to: c.startOfDay(for: maintenant)).day ?? 0)
     }
 
     func texte(depuis maintenant: Date) -> String {

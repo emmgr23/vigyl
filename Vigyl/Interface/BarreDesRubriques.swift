@@ -24,7 +24,14 @@ struct BarreDesRubriques: View {
     /// La rubrique sous la souris. Gardée pour l'infobulle et l'accessibilité ; le nom s'écrit
     /// maintenant DANS l'onglet, il n'a plus à s'afficher au dessus.
     @Binding var survolée: Rubrique?
+    @Environment(Vigie.self) private var vigie
     @Namespace private var espace
+
+    private var attente: Color? {
+        !vigie.blocagesD106.isEmpty || vigie.nombreDAlertesGraves > 0 ? Thème.rouge : vigie.nombreÀTrancher > 0 ? Thème.orange : nil
+    }
+
+    private var nonLus: Int { Signalements.partagé.nonLus + Demandes.partagé.nouvelles }
 
     /// AVEC LES MOTS QUAND ILS TIENNENT, LES ICÔNES SEULES SINON. Neuf mots font environ 950 points
     /// de pilule ; la fenêtre descend à 820. `ViewThatFits` prend la première forme qui tient,
@@ -34,22 +41,27 @@ struct BarreDesRubriques: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             pilule(avecMots: true)
+            // Les mots, plus serrés : « Menu Bar » a remplacé « Widgets », et 1 280 points ne suffisaient plus
+            // (24 décembre 2026). 8 points de moins par onglet, avant d'abandonner les mots.
+            pilule(avecMots: true, serrée: true)
             pilule(avecMots: false)
         }
         .onHover { dedans in if !dedans { survolée = nil } }
     }
 
-    private func pilule(avecMots: Bool) -> some View {
+    private func pilule(avecMots: Bool, serrée: Bool = false) -> some View {
         HStack(spacing: 2) {
             ForEach(Array(Rubrique.barre.enumerated()), id: \.element) { index, r in
                 // Un trait fin quand on change de famille : la vue d'ensemble, les capteurs, les outils.
                 if index > 0, Rubrique.barre[index - 1].famille != r.famille {
                     Rectangle().fill(Thème.liseréFort).frame(width: 1, height: 18).padding(.horizontal, 4)
                 }
-                onglet(r, avecMots: avecMots)
+                onglet(r, avecMots: avecMots, serrée: serrée)
             }
-            Rectangle().fill(Thème.liseréFort).frame(width: 1, height: 18).padding(.horizontal, 4)
-            BoutonDuLog(côté: Self.hauteur - 6, dansLaPilule: true)
+            if Développeur.partagé.visible {
+                Rectangle().fill(Thème.liseréFort).frame(width: 1, height: 18).padding(.horizontal, 4)
+                BoutonDuLog(côté: Self.hauteur - 6, dansLaPilule: true)
+            }
         }
         .padding(3)
         .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.035)))
@@ -57,18 +69,25 @@ struct BarreDesRubriques: View {
         .fixedSize()
     }
 
-    private func onglet(_ r: Rubrique, avecMots: Bool) -> some View {
-        // Une rubrique d'Avancé ouverte allume l'onglet Avancé : la barre dit toujours où l'on est.
-        let actif = r == rubrique || (r == .avancé && Rubrique.avancées.contains(rubrique))
+    private func onglet(_ r: Rubrique, avecMots: Bool, serrée: Bool) -> some View {
+        // Une rubrique rangée allume l'onglet qui la range (Avancé, Développeur) : la barre dit toujours où l'on est.
+        let actif = r == rubrique || r == rubrique.parent
         return Button {
             withAnimation(.snappy(duration: 0.28, extraBounce: 0.02)) { rubrique = r }
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: serrée ? 4 : 7) {
                 Image(systemName: r.symbole).font(.system(size: 13.5, weight: .medium))
-                if avecMots { Text(r.titre).font(.system(size: 13.5, weight: .medium)).lineLimit(1) }
+                    .overlay(alignment: .topTrailing) {
+                        if r == .ensemble, let attente { Circle().fill(attente).frame(width: 7, height: 7).offset(x: 4, y: -3) }
+                        // 14 points : le chiffre se lit, et ne touche pas le mot.
+                        if r == .retours, nonLus > 0 { PastilleDuNouveau(nombre: nonLus, côté: 14).offset(x: 6, y: -7) }
+                    }
+                if avecMots, r != .développeur { Text(r.titre).font(.system(size: 13.5, weight: .medium)).lineLimit(1) }
             }
             .foregroundStyle(actif ? Thème.texte : (survolée == r ? Thème.texte.opacity(0.85) : Thème.texteSecondaire))
-            .padding(.horizontal, avecMots ? 13 : 10)
+            // 8 points serrée : avec Feedback, 10 faisaient 1 190 points de pilule pour 1 156 de place dans une fenêtre de 1 280
+            // (27 décembre 2026), et tous les mots disparaissaient.
+            .padding(.horizontal, !avecMots ? 10 : (serrée ? 8 : 13))
             .frame(height: Self.hauteur - 6)
             .background {
                 if actif {
@@ -84,6 +103,7 @@ struct BarreDesRubriques: View {
         .onHover { dedans in survolée = dedans ? r : (survolée == r ? nil : survolée) }
         .help(r.titre)
         .accessibilityLabel(r.titre)
+        .accessibilityValue(r == .ensemble && attente != nil ? Text("Quelque chose attend ton avis") : (r == .retours && nonLus > 0 ? Text("\(nonLus) nouveaux") : Text(verbatim: "")))
         .modifier(ExplicableSiConnue(clé: r.cléExplication))
     }
 }
@@ -108,7 +128,7 @@ struct BoutonDuLog: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .help(String(localized: "Copier le log Live et le vider : la prochaine copie ne contiendra que la suite. Le disque garde tout, dans Traces.", comment: "Aide du bouton du log de la barre"))
+        .help(String(localized: "Copier le log Live et le vider : la prochaine copie ne contiendra que la suite. Le disque garde tout, dans Réglages, Traces.", comment: "Aide du bouton du log de la barre"))
         .accessibilityLabel(String(localized: "Copier le log et le vider", comment: "Étiquette d'accessibilité du bouton du log"))
     }
 
@@ -126,55 +146,6 @@ struct BoutonDuLog: View {
             try? await Task.sleep(for: .milliseconds(500))
             withAnimation(.snappy) { état = .repos }
         }
-    }
-}
-
-struct ÉtatDeLaFenêtre: View {
-    @Environment(Vigie.self) private var vigie
-    /// 13 dans l'en tête de la fenêtre, 17 en titre du panneau de la barre de menus.
-    var taille: CGFloat = 13
-
-    var body: some View {
-        let coupées = vigie.blocagesD106.count
-        let graves = vigie.nombreDAlertesGraves
-        HStack(spacing: 5) {
-            if coupées > 0 {
-                Text(String(localized: "\(coupées) app coupée", comment: "État de la fenêtre, D106")).fontWeight(.semibold).foregroundStyle(Thème.rouge)
-                Text(String(localized: "· t'attend", comment: "État de la fenêtre")).foregroundStyle(Thème.texteSecondaire)
-            } else if graves > 0 {
-                Text(String(localized: "\(graves) à regarder", comment: "État de la fenêtre")).fontWeight(.semibold).foregroundStyle(Thème.orange)
-                Text(String(localized: "· t'attend", comment: "État de la fenêtre")).foregroundStyle(Thème.texteSecondaire)
-            } else {
-                Text(String(localized: "Veille", comment: "État de la fenêtre, rien à signaler")).fontWeight(.semibold).foregroundStyle(Thème.texte)
-                Text(String(localized: "· rien à signaler", comment: "État de la fenêtre")).foregroundStyle(Thème.texteSecondaire)
-            }
-        }
-        .font(.system(size: taille))
-        .lineLimit(1)
-    }
-}
-
-/// LE NOM DE LA RUBRIQUE SURVOLÉE, AU DESSUS DE LA PILULE.
-///
-/// Clair et très espacé, comme dans sa vidéo : ce n'est pas un titre de fenêtre qui se lit, c'est
-/// une étiquette qui se devine. `.light` et trois points de chasse la rendent présente sans
-/// attirer l'oeil, ce qui est exactement son rôle, puisqu'elle change à chaque passage de souris.
-///
-/// Elle affiche le SURVOL quand il y en a un, et la rubrique OUVERTE sinon. Le nom au centre
-/// répond donc à « qu'est ce que cette icône », et le nom à gauche à « où suis je ». Deux
-/// questions différentes, deux places différentes, jamais une seule qui répond aux deux.
-struct TitreDeLaRubrique: View {
-    let titre: String
-    var body: some View {
-        Text(titre)
-            .font(.system(size: 16, weight: .light))
-            .tracking(4)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            // Animation courte sur le changement de nom : sans elle, le texte sautait d'un mot à
-            // l'autre à chaque passage de souris sur une barre de quinze icônes, et le clignotement
-            // attirait l'oeil plus que la barre. 120 ms, le temps d'un fondu qu'on ne remarque pas.
-            .animation(.easeOut(duration: 0.12), value: titre)
     }
 }
 

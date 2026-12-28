@@ -30,6 +30,9 @@ final class Vigie {
     private(set) var contrôles: [Contrôle] = []
     private(set) var derniersRelevés: [Relevé] = []
     private(set) var intégrité: IntégritéChaîne?
+    /// Ce que le journal de macOS confirme de celui de Vigyl. Nil : pas encore lu, ou ce compte n'a pas le droit de le relire.
+    private(set) var secondTémoin: SecondTémoin?
+    @ObservationIgnored private var secondTémoinRedemandé = false
     private(set) var dernièreErreur: String?
     /// Où en est l'activation de l'extension réseau. Aucune étape n'est supposée : chacune
     /// vient soit d'une lecture, soit d'un rappel du système.
@@ -95,6 +98,10 @@ final class Vigie {
         // « C'est OK » de l'accueil laisserait la règle en place sans plus rien montrer.
         guard blocagesD106[id] == nil else { return }
         alertesVues.insert(id)
+        // La ligne de la page Alertes suit : ce qui est vu sur l'accueil ne doit plus y attendre.
+        if id.hasPrefix("analyse.") { noteTraitée(.analyse, .fichier(chemin: String(id.dropFirst(8)))) }
+        else if id.hasPrefix("copie.") { alertesTraitées["relevé|" + id.dropFirst(6)] = horloge.maintenant() }
+        else if accèsApparus.contains(where: { $0.id == id }) { noteTraitée(.intrusion, .contrôle(nom: id)) }
         trace("vigyl", String(localized: "alerte marquée vue par toi : \(id)", comment: "Texte de Vigyl : trace, constat ou notification"))
         écrisLesReconnus()
     }
@@ -115,6 +122,87 @@ final class Vigie {
     nonisolated private struct ReconnusSurDisque: Codable, Sendable {
         var reconnus: [String]
         var vues: [String]
+        /// Ajouté le 23 décembre 2026 ; absent d'un fichier plus ancien, il se lit vide.
+        var traités: [String: Date]? = nil
+    }
+
+    // MARK: Les alertes auxquelles emm a répondu
+
+    private(set) var alertesTraitées: [String: Date] = [:]
+
+    func estTraitée(_ r: Relevé) -> Bool {
+        if alertesTraitées["relevé|\(r.id.uuidString)"] != nil { return true }
+        return alertesTraitées[Self.cléDIndex(r.capteur, r.sujet)].map { r.date <= $0 } ?? false
+    }
+
+    private func noteTraitée(_ capteur: CapteurID, _ sujet: Sujet) {
+        alertesTraitées[Self.cléDIndex(capteur, sujet)] = horloge.maintenant()
+        écrisLesReconnus()
+    }
+
+    /// Le bouton d'une alerte, ou « Tout confirmer » : le geste de la page concernée quand la chose y attend
+    /// encore, puis la réponse gardée. Rien n'est effacé, l'alerte reste dans la liste.
+    func confirme(_ alertes: [Relevé]) {
+        guard !alertes.isEmpty else { return }
+        for r in alertes {
+            switch (r.capteur, r.sujet) {
+            case (.surfaceExécution, .fichier(let c)): if let n = nouveautésSurface.first(where: { $0.fichier.chemin == c }) { reconnaîtSurface(n) }
+            case (.persistance, .fichier(let c)): if let n = nouveautésShield.first(where: { $0.élément.id == c }) { reconnaît(n) }
+            case (.arrivées, .fichier(let c)): if let n = nouvellesArrivées.first(where: { $0.chemin == c }) { reconnaîtArrivée(n) }
+            case (.applications, .contrôle(let nom)): if let n = identitésÀRegarder.first(where: { $0.identifiant == nom }) { Task { await reconnaîtIdentité(n) } }
+            case (.analyse, .fichier(let c)): if !alertesVues.contains("analyse.\(c)") { marqueVue("analyse.\(c)") }
+            case (.intention, _): if !alertesVues.contains("copie.\(r.id.uuidString)") { marqueVue("copie.\(r.id.uuidString)") }
+            case (.intrusion, .contrôle(let nom)): if !alertesVues.contains(nom) { marqueVue(nom) }
+            default: break
+            }
+            alertesTraitées["relevé|\(r.id.uuidString)"] = horloge.maintenant()
+        }
+        trace("vigyl", String(localized: "\(alertes.count) alertes confirmées par toi", comment: "Trace de la page Alertes ; accordé au pluriel par le catalogue"))
+        écrisLesReconnus()
+    }
+
+    /// « Revenir dessus » : l'alerte attend de nouveau une réponse.
+    func rouvre(_ alertes: [Relevé]) {
+        for r in alertes {
+            alertesTraitées["relevé|\(r.id.uuidString)"] = nil
+            alertesTraitées[Self.cléDIndex(r.capteur, r.sujet)] = nil
+        }
+        trace("vigyl", String(localized: "\(alertes.count) alertes rouvertes par toi", comment: "Trace de la page Alertes ; accordé au pluriel par le catalogue"))
+        écrisLesReconnus()
+    }
+
+    /// LES RÉPONSES D'AVANT CETTE VERSION, qui vivaient sans date. Une chose dont l'état ACTUEL a été reconnu
+    /// a eu sa réponse : ses alertes passées aussi. Une seule fois par sujet, à l'ouverture de la page.
+    func ancreLesReconnaissances() {
+        var sujets = Set<String>()
+        let surface = Dictionary(fichiersSurface.map { ($0.chemin, "surface|\($0.chemin)|\($0.empreinte)") }, uniquingKeysWith: { a, _ in a })
+        let démarrage = Dictionary(élémentsShield.map { ($0.id, "shield|\($0.id)|\($0.empreinte)") }, uniquingKeysWith: { a, _ in a })
+        let entrées = Dictionary(arrivées.map { ($0.chemin, Self.clé($0)) }, uniquingKeysWith: { a, _ in a })
+        let identités = Dictionary(identitésPartagées.map { ($0.identifiant, Self.clé($0)) }, uniquingKeysWith: { a, _ in a })
+        let réglages = Dictionary(contrôles.map { ($0.id, Self.clé($0)) }, uniquingKeysWith: { a, _ in a })
+        for r in journalDeBord where r.niveau >= .indicateur && !estTraitée(r) {
+            let clé: String? = switch (r.capteur, r.sujet) {
+            case (.surfaceExécution, .fichier(let c)): surface[c]
+            case (.persistance, .fichier(let c)): démarrage[c]
+            case (.arrivées, .fichier(let c)): entrées[c]
+            case (.applications, .contrôle(let nom)): identités[nom]
+            case (.posture, .contrôle(let nom)): réglages[nom]
+            default: nil
+            }
+            let vue: String? = switch (r.capteur, r.sujet) {
+            case (.analyse, .fichier(let c)): "analyse.\(c)"
+            case (.intention, _): "copie.\(r.id.uuidString)"
+            case (.intrusion, .contrôle(let nom)): nom
+            default: nil
+            }
+            guard clé.map(reconnusParEmm.contains) == true || vue.map(alertesVues.contains) == true else { continue }
+            if r.capteur == .intention { alertesTraitées["relevé|\(r.id.uuidString)"] = horloge.maintenant() }
+            else { alertesTraitées[Self.cléDIndex(r.capteur, r.sujet)] = horloge.maintenant() }
+            sujets.insert(clé ?? vue ?? "")
+        }
+        guard !sujets.isEmpty else { return }
+        trace("vigyl", String(localized: "\(sujets.count) sujets déjà reconnus par toi : leurs alertes passées ne demandent plus rien", comment: "Trace de la page Alertes ; accordé au pluriel par le catalogue"))
+        écrisLesReconnus()
     }
 
     nonisolated static func clé(_ c: ChangementExécution) -> String { "surface|\(c.fichier.chemin)|\(c.fichier.empreinte)" }
@@ -138,6 +226,7 @@ final class Vigie {
             }.value
             reconnusParEmm = Set(lu.reconnus)
             alertesVues.formUnion(lu.vues)
+            alertesTraitées = lu.traités ?? [:]
             trace("vigyl", String(localized: "reconnaissances de l'accueil relues : \(lu.reconnus.count) reconnues, \(lu.vues.count) vues", comment: "Texte de Vigyl : trace, constat ou notification"))
         } catch {
             let côté = fichier.deletingPathExtension().appendingPathExtension("illisible-\(Int(horloge.maintenant().timeIntervalSince1970)).json")
@@ -150,10 +239,19 @@ final class Vigie {
         }
     }
 
+    /// La dernière écriture en cours. Chacune attend la précédente : deux clics rapprochés lançaient deux
+    /// écritures sans ordre, et la plus ancienne pouvait finir en dernier.
+    @ObservationIgnored private var écritureDesReconnus: Task<Void, Never>?
+
     private func écrisLesReconnus() {
-        let contenu = ReconnusSurDisque(reconnus: reconnusParEmm.sorted(), vues: alertesVues.sorted())
+        // Une réponse plus vieille que ce que la page montre ne couvre plus aucune ligne.
+        let limite = horloge.maintenant().addingTimeInterval(-Double(Self.joursDuJournalDeBord + 1) * 86_400)
+        if alertesTraitées.values.contains(where: { $0 < limite }) { alertesTraitées = alertesTraitées.filter { $0.value >= limite } }
+        let contenu = ReconnusSurDisque(reconnus: reconnusParEmm.sorted(), vues: alertesVues.sorted(), traités: alertesTraitées)
         let fichier = fichierReconnus
-        Task.detached(priority: .utility) {
+        let avant = écritureDesReconnus
+        écritureDesReconnus = Task.detached(priority: .utility) {
+            await avant?.value
             do {
                 try FileManager.default.createDirectory(at: fichier.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try JSONEncoder().encode(contenu).write(to: fichier, options: .atomic)
@@ -166,6 +264,9 @@ final class Vigie {
     /// Le geste de l'accueil. `quoi` dit au journal ce qui a été reconnu, en mots.
     func reconnaîtSurLAccueil(_ clé: String, quoi: String) {
         reconnusParEmm.insert(clé)
+        // « Je le garde ainsi » sur un réglage de macOS : « posture|id|état ».
+        let parts = clé.split(separator: "|", omittingEmptySubsequences: false)
+        if parts.count > 1, parts[0] == "posture" { noteTraitée(.posture, .contrôle(nom: String(parts[1]))) }
         trace("vigyl", String(localized: "reconnu par toi depuis l'accueil : \(quoi)", comment: "Texte de Vigyl : trace, constat ou notification"))
         écrisLesReconnus()
     }
@@ -269,7 +370,7 @@ final class Vigie {
                                  rubrique: "crypto"))
         }
         for r in remplacementsÀRegarder {
-            l.append(AlerteGrave(id: r.id, titre: String(localized: "Adresse remplacée dans le presse papiers", comment: "Alerte grave du panneau"),
+            l.append(AlerteGrave(id: r.id, titre: String(localized: "Adresse remplacée dans le presse-papiers", comment: "Alerte grave du panneau"),
                                  détail: r.vu
                                     ? String(localized: "\(r.avant) devenue \(r.après), \(r.délaiMs) ms après ta copie. Ne colle pas.", comment: "Alerte grave du panneau")
                                     : String(localized: "\(r.après) écrite par dessus ta copie en moins de \(r.délaiMs) ms. Ne colle pas.", comment: "Alerte grave du panneau"),
@@ -290,6 +391,14 @@ final class Vigie {
     }
 
     var nombreDAlertesGraves: Int { alertesGraves.count }
+    /// Ce qui attend un « C'était moi », hors alertes graves : le même tri que la carte « À traiter » de l'accueil.
+    var nombreÀTrancher: Int {
+        démarragesÀTrancher + surfaceÀTrancher + arrivéesÀTrancher + identitésÀTrancher
+    }
+    var démarragesÀTrancher: Int { nouveautésShield.count { !estReconnu(Self.clé($0)) } }
+    var surfaceÀTrancher: Int { nouveautésSurface.count { !estReconnu(Self.clé($0)) } }
+    var arrivéesÀTrancher: Int { nouvellesArrivées.count { !estReconnu(Self.clé($0)) } }
+    var identitésÀTrancher: Int { identitésÀRegarder.count { !estReconnu(Self.clé($0)) } }
 
     // MARK: D106, couper d'abord un vol probable
 
@@ -318,6 +427,18 @@ final class Vigie {
         trace("crypto", actif
               ? String(localized: "D106 : réseau de \(a.nom) coupé (\(identités.joined(separator: ", "))), en attente de ta décision", comment: "Texte de Vigyl : trace, constat ou notification")
               : String(localized: "D106 : \(a.nom) devrait être coupée, mais le filtre réseau de Vigyl n'est pas actif ; rien n'est coupé", comment: "Texte de Vigyl : trace, constat ou notification"))
+    }
+
+    /// Le filtre vient de s'allumer (ou d'être trouvé allumé au lancement) : les apps qui auraient dû
+    /// être coupées pendant qu'il était éteint le sont maintenant. Sans ce rappel, un vol probable vu
+    /// filtre éteint restait « devrait être coupée » pour toujours, filtre allumé ou non.
+    private func réappliqueD106() {
+        for b in blocagesD106.values.filter({ !$0.filtreActif }).sorted(by: { $0.clé < $1.clé }) {
+            for id in b.identités where !règlesNarc.applicationsBloquées.contains(id) { bloqueNarc(id, bloquer: true, parVigyl: true) }
+            blocagesD106[b.clé] = BlocageD106(clé: b.clé, nom: b.nom, chemin: b.chemin, identités: b.identités,
+                                              depuis: horloge.maintenant(), filtreActif: true)
+            trace("crypto", String(localized: "D106 : réseau de \(b.nom) coupé (\(b.identités.joined(separator: ", "))), en attente de ta décision", comment: "Texte de Vigyl : trace, constat ou notification"))
+        }
     }
 
     func débloqueD106(_ clé: String) {
@@ -366,6 +487,9 @@ final class Vigie {
     // Shield
     private(set) var élémentsShield: [ÉlémentPersistance] = []
     private(set) var lectureDétailléeEnCours = false
+    /// Les sources du démarrage que le dernier passage n'a pas su lire, et si la lecture détaillée a eu lieu.
+    private(set) var démarragesAveugles: Set<EmplacementPersistance> = []
+    private(set) var élémentsDétaillésLus = false
     private(set) var ligneDeBaseShield: Date?
     private(set) var quarantaine: [ÉlémentQuarantaine] = []
     private(set) var nouveautésShield: [ChangementPersistance] = []   // apparus ou modifiés depuis la ligne de base, pas encore traités
@@ -385,7 +509,7 @@ final class Vigie {
     /// Combien de flux l'extension a annoncés dans le fichier du jour, rattrapage compris :
     /// le fichier est relu depuis minuit au lancement, ce compteur part donc de minuit.
     private(set) var fluxAnnoncés = 0
-    @ObservationIgnored private var tripletsVus: Set<String> = []
+    @ObservationIgnored private var tripletsVus: Set<Int> = []
     /// MINUIT VIDE LES TRIPLETS. Jetsam du 19 octobre 2026 à 8:39 : Vigyl à 4,52 Go après 84 h de
     /// marche, et cette table ne se vidait JAMAIS, alors que Transmission parle à des milliers de
     /// machines nouvelles par jour (133 083 lignes le 19 avant 9 h). Le lancement ne relit que le
@@ -453,7 +577,10 @@ final class Vigie {
     /// TOUT CE QUE TES RÈGLES ONT COUPÉ AUJOURD'HUI : les connexions nouvelles refusées et les
     /// connexions vivantes tuées. UNE seule définition pour la tuile, la carte Réseau et la carte
     /// d'attention : le 26 septembre 2026, deux sources différentes affichaient 5 et 0 côte à côte.
-    var coupésAujourdhui: Int {
+    var coupésAujourdhui: Int { comptéCoupé }
+    /// Faux tant que le filtre réseau de Vigyl n'a rien pu voir aujourd'hui : un compte écrit alors « … », pas « 0 » (D5).
+    var réseauMesuré: Bool { étapeNarc == .filtreConfiguré || !agrégatFlux.applications.isEmpty }
+    private var comptéCoupé: Int {
         agrégatFlux.applications.values.reduce(0) { $0 + $1.bloqués } + coupuresVivantesDuJour
     }
     /// Les échecs d'écriture déjà dits, pour ne pas répéter la même ligne à chaque battement.
@@ -748,6 +875,16 @@ final class Vigie {
         // vérification d'intégrité (1,4 s pour 36 712 lignes) pour après, parce qu'elle ne protège
         // rien : c'est le verrou qui protège.
         tâches.append(Task { await self.ouvreEtBat() })
+        // LE JOURNAL DU DISQUE, dans son propre dossier : ce n'est pas un capteur de sécurité, il ne touche
+        // pas au journal chaîné.
+        JournalDuDisque.partagé.démarre(dossier: dossierJournal.deletingLastPathComponent().appendingPathComponent("Disque", isDirectory: true),
+                                        trace: { [weak self] in self?.trace("ménage", $0) },
+                                        prévient: { [weak self] perdu, pris in
+            let noms = pris.map { LieuxDuDisque.nom($0.lieu).titre + " (" + Octets.lisible(Int(clamping: $0.octets)) + ")" }.joined(separator: ", ")
+            self?.notifie(.placeDuDisque, titre: String(localized: "\(Octets.lisible(Int(clamping: perdu))) de moins en 24 heures", comment: "Titre d'une notification, place du disque"),
+                          corps: noms.isEmpty ? String(localized: "Clique pour voir ce qui a pris ta place.", comment: "Notification, place du disque") : String(localized: "Le plus gros : \(noms).", comment: "Notification, place du disque"),
+                          infos: ["ménage": "1"])
+        })
         tâches.append(Task { [weak self] in
             let annonces = NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification)
             for await _ in annonces {
@@ -764,14 +901,15 @@ final class Vigie {
     private func litNarc() async {
         versionsNarc = await capteurNarc.versions()
         if versionsNarc.rechargementNécessaire {
-            trace("narc", String(localized: "extension en place : version \(versionsNarc.installée ?? String(localized: "aucune", comment: "Mot d'une trace")), embarquée : \(versionsNarc.embarquée ?? "?"). RECHARGEMENT NÉCESSAIRE, bouton « Recharger l'extension »", comment: "Texte de Vigyl : trace, constat ou notification"))
+            trace("narc", String(localized: "extension en place : version \(versionsNarc.installée ?? String(localized: "aucune", comment: "Mot d'une trace")), embarquée : \(versionsNarc.embarquée ?? "?")", comment: "Texte de Vigyl : trace, constat ou notification"))
         } else if let v = versionsNarc.installée {
             trace("narc", String(localized: "extension en place : version \(v), la même que celle embarquée", comment: "Texte de Vigyl : trace, constat ou notification"))
         }
+        await Narc.remplaceVeilleSiAncienne { [weak self] t in Task { @MainActor [weak self] in self?.trace("vigyl", t) } }
         guard Narc.dansApplications else {
             let chemin = Bundle.main.bundlePath
             étapeNarc = .horsApplications(chemin: chemin)
-            états[.réseau] = .aveugle(raison: .réglageManquant(String(localized: "Vigyl doit être dans /Applications pour charger son extension réseau. Elle tourne depuis \(chemin).", comment: "Texte de Vigyl : trace, constat ou notification")))
+            états[.réseau] = .aveugle(raison: .réglageManquant(String(localized: "Vigyl doit être dans /Applications pour charger son extension réseau. Il tourne depuis \(chemin).", comment: "Texte de Vigyl : trace, constat ou notification")))
             trace("narc", String(localized: "hors /Applications, activation impossible : \(chemin)", comment: "Texte de Vigyl : trace, constat ou notification"))
             return
         }
@@ -789,6 +927,12 @@ final class Vigie {
             états[.réseau] = .actif(dernierPassage: horloge.maintenant())
             trace("narc", String(localized: "filtre déjà configuré et actif, \(parQui)\(nom)", comment: "Texte de Vigyl : trace, constat ou notification"))
             ouvreLeCanalNarc()
+            réappliqueD106()
+            // UNE MISE À JOUR REMPLACE AUSSI SON EXTENSION. macOS n'a rien à redemander pour une version plus récente de la
+            // même équipe (vu le 27 décembre 2026 à 19:05:26 : Veille passée de 1 à 2 en 0,4 s, sans fenêtre). Jusque là chaque
+            // mise à jour laissait l'ancien filtre tourner jusqu'à un clic sur « Recharger l'extension », que personne ne
+            // savait devoir faire. Seulement si le filtre est à Vigyl et allumé, et jamais pour revenir en arrière.
+            if let i = versionsNarc.installée, let e = versionsNarc.embarquée, i.compare(e, options: .numeric) == .orderedAscending { activeNarc(parVigyl: true) }
         } else if lu.configuré && !lu.estÀNous {
             états[.réseau] = .aveugle(raison: .erreur(String(localized: "Une configuration de filtre existe déjà, \(parQui). Vigyl n'y touche pas.", comment: "Texte de Vigyl : trace, constat ou notification")))
             étapeNarc = .échec(String(localized: "Configuration de filtre existante \(parQui)\(nom)", comment: "Texte de Vigyl : trace, constat ou notification"))
@@ -799,18 +943,20 @@ final class Vigie {
         }
     }
 
-    func activeNarc() {
-        trace("narc", String(localized: "activation demandée par toi", comment: "Texte de Vigyl : trace, constat ou notification"))
+    func activeNarc(parVigyl: Bool = false) {
+        trace("narc", parVigyl ? String(localized: "remplacement de l'extension par la version \(versionsNarc.embarquée ?? "?"), fait par Vigyl", comment: "Texte de Vigyl : trace, constat ou notification")
+              : String(localized: "activation demandée par toi", comment: "Texte de Vigyl : trace, constat ou notification"))
         capteurNarc.active { [weak self] étape in
             // `[weak self]` est repris DANS la tâche : reprendre la variable capturée par la
             // fermeture extérieure est une erreur en mode Swift 6, et un avertissement ici.
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                // Filtre déjà configuré : c'est un rechargement, l'état du filtre ne bouge pas,
-                // sauf sur un échec, qui doit se voir. Sinon, c'est la première activation.
+                // Filtre déjà configuré : c'est un rechargement, l'état du filtre ne bouge pas, MÊME
+                // sur un échec. L'ancienne extension tourne toujours : remplacer la page Réseau par
+                // « échec » cachait des connexions qui continuaient d'arriver. L'échec se lit dans
+                // l'étape affichée en bas de la page.
                 if self.étapeNarc == .filtreConfiguré {
-                    self.dernièreÉtapeActivation = étape
-                    if case .échec = étape { self.étapeNarc = étape }
+                    self.montreLÉtape(étape)
                 } else {
                     self.étapeNarc = étape
                 }
@@ -820,6 +966,40 @@ final class Vigie {
                 // allumer le filtre sont deux gestes, deux boîtes système, et surtout deux
                 // mesures : si on les enchaîne et que ça rate, on ne sait pas laquelle a raté.
             }
+        }
+    }
+
+    private func montreLÉtape(_ étape: ÉtapeNarc) {
+        effacementDeLÉtape?.cancel()
+        dernièreÉtapeActivation = étape
+        guard étape == .activée else { return }
+        effacementDeLÉtape = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            self?.dernièreÉtapeActivation = nil
+        }
+    }
+    @ObservationIgnored private var effacementDeLÉtape: Task<Void, Never>?
+
+    /// LE FILTRE PEUT S'ÉTEINDRE SANS VIGYL : un interrupteur dans Réglages Système, un autre outil.
+    /// Jusqu'au 27 décembre 2026 la configuration n'était lue qu'au lancement, et la page Réseau
+    /// restait « active » sur un filtre éteint. Relue toutes les 60 secondes, avec le battement.
+    private func vérifieQueLeFiltreTourne() async {
+        guard Narc.dansApplications, litLesFlux, let lu = await capteurNarc.litLaConfiguration() else { return }
+        let tourne = lu.configuré && lu.actif && lu.estÀNous
+        if !tourne, étapeNarc == .filtreConfiguré {
+            étapeNarc = .pasDemandé
+            états[.réseau] = .aveugle(raison: .extensionAbsente)
+            // Rien n'est plus coupé : la page Crypto ne doit pas dire le contraire.
+            for b in blocagesD106.values where b.filtreActif {
+                blocagesD106[b.clé] = BlocageD106(clé: b.clé, nom: b.nom, chemin: b.chemin, identités: b.identités,
+                                                  depuis: b.depuis, filtreActif: false)
+            }
+            trace("narc", String(localized: "le filtre réseau de Vigyl a été éteint hors de Vigyl : plus aucune connexion n'est vue ni coupée", comment: "Texte de Vigyl : trace, constat ou notification"))
+        } else if tourne, étapeNarc != .filtreConfiguré {
+            étapeNarc = .filtreConfiguré
+            états[.réseau] = .actif(dernierPassage: horloge.maintenant())
+            trace("narc", String(localized: "le filtre réseau de Vigyl est rallumé", comment: "Texte de Vigyl : trace, constat ou notification"))
+            réappliqueD106()
         }
     }
 
@@ -903,6 +1083,17 @@ final class Vigie {
                 // Dit à chaque changement : l'heure de Vigyl à laquelle l'extension a changé de
                 // jour, comparée au minuit de Vigyl, mesure le désaccord de fuseau entre les deux.
                 trace("narc", String(localized: "l'extension a changé de fichier de jour : \(ancien) lu jusqu'au bout, suite dans \((lecture.fichier as NSString).lastPathComponent), à \(maintenant.formatted(date: .omitted, time: .standard)) heure de Vigyl, fuseau de Vigyl \(TimeZone.current.identifier)", comment: "Texte de Vigyl : trace, constat ou notification"))
+            }
+            // MINUIT : la page dit « depuis minuit », les compteurs repartent donc avec le fichier du
+            // jour. Jusqu'au 27 décembre 2026 ils ne repartaient qu'au lancement de Vigyl : au
+            // troisième jour allumé, « depuis minuit » voulait dire « depuis trois jours ».
+            if lecture.basculeDepuis != nil {
+                agrégatFlux = AgrégatFlux()
+                coupuresVivantesDuJour = 0
+            }
+            // Une lecture qui réussit après une erreur : le réseau n'est plus aveugle.
+            if case .aveugle(.erreur) = états[.réseau], étapeNarc == .filtreConfiguré {
+                états[.réseau] = .actif(dernierPassage: maintenant)
             }
             agrégatFlux.débute(relevé: maintenant)
             sondeRelevé = [:]
@@ -1044,7 +1235,7 @@ final class Vigie {
         if let seuil = seuilSonde, f.horodatage >= seuil { p.pourLaSonde.append(f) }
         if f.estRelevéOctets { p.relevésOctets += 1; return }
         p.fluxNouveaux += 1
-        p.triplets.insert(f.cléDeTrace + (f.bloqué ? "|B" : ""))
+        p.triplets.insert((f.cléDeTrace + (f.bloqué ? "|B" : "")).hashValue)
         p.derniers.append(f)
         // 400 puis 200 : on ne garde que la fin, sans retirer une ligne à chaque flux.
         if p.derniers.count > 400 { p.derniers.removeFirst(200) }
@@ -1079,7 +1270,7 @@ final class Vigie {
             tripletsVus.removeAll()
             finDuJourDesTriplets = Self.finDuJour(maintenant)
         }
-        guard tripletsVus.insert(flux.cléDeTrace + (flux.bloqué ? "|B" : "")).inserted else { return }
+        guard tripletsVus.insert((flux.cléDeTrace + (flux.bloqué ? "|B" : "")).hashValue).inserted else { return }
         // Le triplet est retenu même sans trace : un correspondant déjà vu ce matin ne redevient
         // pas une nouveauté parce que l'app vient de démarrer.
         guard !rattrapage else { return }
@@ -1500,7 +1691,18 @@ final class Vigie {
         Task { await remetLesRèglesÀNarc() }
     }
 
+    /// Une remise à la fois, dans l'ordre des clics : deux remises croisées pouvaient finir à
+    /// l'envers et laisser l'extension avec l'AVANT-dernière liste. Chacune relit les règles du
+    /// moment quand vient son tour, la dernière a donc toujours raison.
     private func remetLesRèglesÀNarc() async {
+        let précédente = remiseDesRègles
+        let celleCi = Task { await précédente?.value; await remetLesRèglesUneFois() }
+        remiseDesRègles = celleCi
+        await celleCi.value
+    }
+    @ObservationIgnored private var remiseDesRègles: Task<Void, Never>?
+
+    private func remetLesRèglesUneFois() async {
         do {
             try await capteurNarc.écritLesRègles(bloquées: Array(règlesNarc.applicationsBloquées))
             trace("narc", String(localized: "règles remises à l'extension, ", comment: "Texte de Vigyl : trace, constat ou notification") + String(localized: "\(règlesNarc.applicationsBloquées.count) applications bloquées", comment: "Accordé au pluriel par le catalogue"))
@@ -1522,6 +1724,7 @@ final class Vigie {
             états[.réseau] = .actif(dernierPassage: horloge.maintenant())
             trace("narc", String(localized: "filtre configuré, filterSockets actif", comment: "Texte de Vigyl : trace, constat ou notification"))
             ouvreLeCanalNarc()
+            réappliqueD106()
         } catch {
             let e = error as NSError
             étapeNarc = .échec("\(e.localizedDescription) [\(e.domain) \(e.code)]")
@@ -1592,7 +1795,7 @@ final class Vigie {
             let raison = (error as? ErreurAnalyse)?.texte ?? String(describing: error)
             let affichée: String
             if case .compilationÉchouée = error as? ErreurAnalyse {
-                affichée = String(localized: "Vigyl n'a pas pu lire la dernière version des règles d'Apple. Tant que ce n'est pas réglé, les programmes téléchargés ne sont pas comparés aux logiciels malveillants connus. Le détail est dans Traces.", comment: "Raison d'aveuglement du capteur des règles d'Apple")
+                affichée = String(localized: "Vigyl n'a pas pu lire la dernière version des règles d'Apple. Tant que ce n'est pas réglé, les programmes téléchargés ne sont pas comparés aux logiciels malveillants connus. Le détail est dans Réglages, Traces.", comment: "Raison d'aveuglement du capteur des règles d'Apple")
             } else {
                 affichée = raison
             }
@@ -1783,7 +1986,7 @@ final class Vigie {
                                                  niveau: appliqué.niveau))
                 if appliqué.niveau == .interruption {
                     notifie(.identitéPartagée, titre: String(localized: "Deux applications portent la même identité", comment: "Texte de Vigyl : trace, constat ou notification"),
-                            corps: String(localized: "\(p.identifiant) est porté par \(p.copies.count) paquets signés différemment. macOS accroche tes autorisations à cet identifiant. Regarde la rubrique Applications.", comment: "Texte de Vigyl : trace, constat ou notification"))
+                            corps: String(localized: "\(p.identifiant) est porté par \(p.copies.count) paquets signés différemment. macOS accroche tes autorisations à cet identifiant. Regarde Sécurité, Identités des apps.", comment: "Texte de Vigyl : trace, constat ou notification"))
                 }
             }
             await rafraîchitRelevés()
@@ -1800,6 +2003,8 @@ final class Vigie {
     /// « C'est moi » : l'identité partagée sort de la liste à regarder, elle reste dans l'inventaire.
     func reconnaîtIdentité(_ p: IdentitéPartagée) async {
         await capteurApplications.reconnaît(p.identifiant)
+        reconnusParEmm.insert(Self.clé(p))
+        noteTraitée(.applications, .contrôle(nom: p.identifiant))
         identitésÀRegarder = await capteurApplications.àRegarder
         trace("applications", String(localized: "reconnue par toi : \(p.identifiant)", comment: "Texte de Vigyl : trace, constat ou notification"))
     }
@@ -1850,7 +2055,8 @@ final class Vigie {
         await relisLHistoriqueAntivirus()
         do {
             try await capteurArrivées.charge()
-            let premierLancement = await capteurArrivées.connues.isEmpty
+            let déjàConnues = Set(await capteurArrivées.connues.keys)
+            let premierLancement = déjàConnues.isEmpty
             let inventaire = await capteurArrivées.inventaire()
             try await capteurArrivées.mémorise(inventaire)
             arrivées = await capteurArrivées.connues.values.sorted { $0.dateFichier > $1.dateFichier }
@@ -1865,12 +2071,64 @@ final class Vigie {
             try await capteurArrivées.surveille { chemins in
                 Task { @MainActor in await self.examineLesArrivées(chemins) }
             }
+            écrisLesArrivéesEnQuittant()
             états[.arrivées] = .actif(dernierPassage: horloge.maintenant())
+            if !premierLancement { await rattrape(inventaire.filter { !déjàConnues.contains($0.chemin) }) }
         } catch {
             dernièreErreur = String(localized: "Capteur 6 : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification")
             trace("arrivées", String(localized: "ÉCHEC : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification"))
             états[.arrivées] = .aveugle(raison: .erreur(String(describing: error)))
         }
+    }
+
+    /// En quittant : ce qui attendait la prochaine écriture. 1 s au plus, l'inventaire s'écrit en quelques dizaines de millisecondes.
+    private func écrisLesArrivéesEnQuittant() {
+        let c = capteurArrivées
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+            let fini = DispatchSemaphore(value: 0)
+            Task.detached(priority: .userInitiated) { await c.écrisMaintenant(); fini.signal() }
+            _ = fini.wait(timeout: .now() + 1)
+        }
+    }
+
+    /// 20 fichiers au plus : VirusTotal prend 15 secondes par demande, soit 5 minutes, et une absence d'une
+    /// semaine ne doit pas vider son quota de 500 par jour.
+    static let rattrapageMaximal = 20
+
+    /// CE QUI EST ARRIVÉ PENDANT QUE VIGYL ÉTAIT FERMÉ. Trouvé le 23 décembre 2026 en réunissant les trois pages :
+    /// une archive téléchargée à 12:31, pendant une mise à jour de Vigyl, n'avait aucune vérification. L'inventaire
+    /// du lancement la notait « connue » sans rien en faire. Le programme passe maintenant partout, comme s'il
+    /// venait d'arriver, et attend « C'était moi ». L'intention reste inconnue : personne ne l'a mesurée.
+    private func rattrape(_ nouvelles: [Arrivée]) async {
+        let programmes = nouvelles.filter { $0.venuDuRéseau && ($0.nature.exécutable || $0.nature == .archive) }.sorted { $0.dateFichier > $1.dateFichier }
+        guard !programmes.isEmpty else { return }
+        trace("arrivées", String(localized: "\(programmes.count) programmes ou archives arrivés pendant que Vigyl était fermé", comment: "Trace du lancement ; accordé au pluriel par le catalogue"))
+        for a in programmes where a.nature.exécutable {
+            let appliqué = niveauAppliqué(.interruption, genre: .arrivée)
+            do {
+                try await journal.ajoute(Constat(capteur: .arrivées, sujet: .fichier(chemin: a.chemin),
+                                                 trace: String(localized: "Arrivé pendant que Vigyl était fermé : \(a.nom), \(a.nature.texte), \(Octets.lisible(a.taille))", comment: "Trace d'une arrivée trouvée au lancement") + appliqué.mention,
+                                                 intention: .inconnue, niveau: appliqué.niveau))
+            } catch {
+                trace("arrivées", String(localized: "ÉCHEC d'écriture au journal : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification"))
+            }
+            nouvellesArrivées.append(a)
+        }
+        await rafraîchitRelevés()
+        Task {
+            // Les règles se compilent en parallèle au lancement : 60 s au plus, elles en prennent moins d'une.
+            for _ in 0..<60 where règles == nil { do { try await Task.sleep(for: .seconds(1)) } catch { return } }
+            for a in programmes.prefix(Self.rattrapageMaximal) {
+                if a.nature.exécutable { await analyse(a.chemin, nom: a.nom) }
+                await vérifieEnLigne(chemin: a.chemin, nom: a.nom, àLaDemande: false)
+            }
+        }
+    }
+
+    /// À sa place dans la liste, sans la refaire : 12 000 fichiers triés à chaque script d'une compilation occupaient l'acteur principal.
+    private func range(_ a: Arrivée) {
+        if let i = arrivées.firstIndex(where: { $0.chemin == a.chemin }) { arrivées.remove(at: i) }
+        arrivées.insert(a, at: arrivées.firstIndex { $0.dateFichier <= a.dateFichier } ?? arrivées.count)
     }
 
     private func examineLesArrivées(_ chemins: [String]) async {
@@ -1883,7 +2141,7 @@ final class Vigie {
             // notification, mais repassé sous les règles d'Apple s'il s'exécute. Une règle qui réagit
             // parle d'elle même, dans `analyse`.
             guard nouvelle else {
-                arrivées = await capteurArrivées.connues.values.sorted { $0.dateFichier > $1.dateFichier }
+                range(a)
                 if a.nature.exécutable { await analyse(a.chemin, nom: a.nom, silencieuseSiRienNeRéagit: true) }
                 continue
             }
@@ -1907,7 +2165,7 @@ final class Vigie {
                 try await journal.ajoute(Constat(capteur: .arrivées, sujet: .fichier(chemin: a.chemin),
                                                  trace: texte + appliqué.mention, intention: intention,
                                                  niveau: appliqué.niveau))
-                arrivées = await capteurArrivées.connues.values.sorted { $0.dateFichier > $1.dateFichier }
+                range(a)
                 if appliqué.niveau >= .indicateur {
                     nouvellesArrivées.removeAll { $0.chemin == a.chemin }
                     nouvellesArrivées.insert(a, at: 0)
@@ -1945,6 +2203,14 @@ final class Vigie {
     /// Les services à interroger : ceux que Vigyl propose (D104) dont la clé est rangée et n'a pas
     /// été refusée.
     private func servicesBranchés() -> [(ServiceAntivirus, String)] {
+        #if DEBUG
+        // Le Mac des captures ne lit aucune clé et n'interroge personne.
+        if MacFictif.actif { return [] }
+        #endif
+        return servicesDuTrousseau()
+    }
+
+    private func servicesDuTrousseau() -> [(ServiceAntivirus, String)] {
         ServiceAntivirus.proposés.compactMap { s in
             if s == .clamAV { return InterrogationAntivirus.cheminClamscan == nil ? nil : (s, "") }
             if DernierTest.lis(s)?.refusée == true { return nil }
@@ -1966,6 +2232,14 @@ final class Vigie {
         case .quotaAtteint: return "\(r.service.nom) " + String(localized: "quota atteint", comment: "Vérification en ligne")
         case .erreur(let e): return "\(r.service.nom) " + String(localized: "erreur : \(e)", comment: "Vérification en ligne")
         }
+    }
+
+    /// UN FICHIER DÉPOSÉ OU CHOISI PASSE PARTOUT. Jusqu'au 23 décembre 2026 il n'allait que chez les services
+    /// en ligne : les règles d'Apple, qui tournent sur ce Mac sans aucune clé, ne le voyaient pas. Une app est
+    /// un dossier : c'est son exécutable principal qui est lu, le même que pour l'empreinte.
+    func vérifieÀLaDemande(chemin: String, nom: String) async {
+        if règles != nil, let cible = Self.cibleDEmpreinte(chemin) { await analyse(cible, nom: nom) }
+        await vérifieEnLigne(chemin: chemin, nom: nom, àLaDemande: true)
     }
 
     /// UNE VÉRIFICATION : empreinte hors de l'acteur principal, services un par un, puis le journal,
@@ -1998,7 +2272,8 @@ final class Vigie {
                                      date: horloge.maintenant(), réponses: réponses, sautés: sautés,
                                      taille: taille, nature: arrivée?.nature.texte,
                                      téléchargéPar: arrivée?.téléchargéPar, signature: arrivée?.signature.map(CodeDonnée.affiché),
-                                     teamID: arrivée?.teamID, venuDuRéseau: arrivée?.venuDuRéseau ?? false, àLaDemande: àLaDemande)
+                                     teamID: arrivée?.teamID, venuDuRéseau: arrivée?.venuDuRéseau ?? false, àLaDemande: àLaDemande,
+                                     règles: analyses.first { $0.chemin == chemin || $0.chemin == cible }?.règles)
         vérificationsFaites.insert(fait, at: 0)
         if vérificationsFaites.count > Self.vérificationsGardées { vérificationsFaites.removeLast(vérificationsFaites.count - Self.vérificationsGardées) }
         écrisLHistoriqueAntivirus()
@@ -2034,6 +2309,8 @@ final class Vigie {
 
     func reconnaîtArrivée(_ a: Arrivée) {
         nouvellesArrivées.removeAll { $0.chemin == a.chemin }
+        reconnusParEmm.insert(Self.clé(a))
+        noteTraitée(.arrivées, .fichier(chemin: a.chemin))
         trace("arrivées", String(localized: "reconnu par toi : \(a.nom)", comment: "Texte de Vigyl : trace, constat ou notification"))
     }
 
@@ -2062,7 +2339,7 @@ final class Vigie {
             let saut = courant - base
             dernier = courant
             if courant == PressePapiersDeVigyl.dernièreÉcriture {
-                trace("intention", String(localized: "copie faite par Vigyl lui même, pas analysée", comment: "Texte de Vigyl : trace, constat ou notification"))
+                trace("intention", String(localized: "copie faite par Vigyl lui-même, pas analysée", comment: "Texte de Vigyl : trace, constat ou notification"))
                 continue
             }
             SurveillantPrincipal.partagé.marque(String(localized: "presse-papiers", comment: "Étiquette d\'une pause de l\'acteur principal"))
@@ -2186,21 +2463,22 @@ final class Vigie {
             avant = String(localized: "une copie jamais vue", comment: "Adresse remplacée, première écriture invisible")
             délai = Int(Self.cadencePressePapiers.components.attoseconds / 1_000_000_000_000_000)
         } else { return }
+        // D106 pour le presse-papiers, voir plus bas : vidé tout de suite, avant la moindre écriture.
+        let vidé = PressePapiersDeVigyl.vide()
         let r = RemplacementDAdresse(id: "adresse.\(UUID().uuidString)", date: maintenant, famille: famille,
                                      avant: avant, après: AdresseCrypto.masque(valeur),
-                                     délaiMs: délai, premierPlan: premierPlan.map { NomApplication.nom(pour: $0) }, vu: vu)
+                                     délaiMs: délai, premierPlan: premierPlan.map { NomApplication.nom(pour: $0) }, vu: vu, vidé: vidé)
         remplacementsDAdresse.insert(r, at: 0)
         if remplacementsDAdresse.count > 20 { remplacementsDAdresse.removeLast() }   // 20 : bien plus qu'un jour normal n'en verra
-        let vidé = PressePapiersDeVigyl.vide()
         let texte = (vu
-            ? String(localized: "ADRESSE REMPLACÉE dans le presse papiers : \(famille.nom), \(délai) ms après la copie, au premier plan \(r.premierPlan ?? "?")", comment: "Texte de Vigyl : trace, constat ou notification")
-            : String(localized: "ADRESSE PROBABLEMENT REMPLACÉE dans le presse papiers : \(famille.nom), écrite par dessus une autre copie en moins de \(délai) ms, au premier plan \(r.premierPlan ?? "?")", comment: "Texte de Vigyl : trace, constat ou notification"))
-            + (vidé ? String(localized: " ; presse papiers vidé par Vigyl", comment: "Texte de Vigyl : trace, constat ou notification")
-                    : String(localized: " ; macOS a refusé de vider le presse papiers", comment: "Texte de Vigyl : trace, constat ou notification"))
+            ? String(localized: "ADRESSE REMPLACÉE dans le presse-papiers : \(famille.nom), \(délai) ms après la copie, au premier plan \(r.premierPlan ?? "?")", comment: "Texte de Vigyl : trace, constat ou notification")
+            : String(localized: "ADRESSE PROBABLEMENT REMPLACÉE dans le presse-papiers : \(famille.nom), écrite par dessus une autre copie en moins de \(délai) ms, au premier plan \(r.premierPlan ?? "?")", comment: "Texte de Vigyl : trace, constat ou notification"))
+            + (vidé ? String(localized: " ; presse-papiers vidé par Vigyl", comment: "Texte de Vigyl : trace, constat ou notification")
+                    : String(localized: " ; macOS a refusé de vider le presse-papiers", comment: "Texte de Vigyl : trace, constat ou notification"))
             + (saut > 1 ? String(localized: " ; \(saut) écritures depuis le sondage précédent", comment: "Texte de Vigyl : trace, constat ou notification") : "")
         trace("intention", texte)
         notifie(.crypto, titre: String(localized: "L'adresse que tu as copiée a été remplacée", comment: "Notification, adresse remplacée"),
-                corps: vidé ? String(localized: "Vigyl a vidé le presse papiers. Ne colle rien : un programme de ton Mac remplace les adresses. Ouvre Vigyl.", comment: "Notification, adresse remplacée")
+                corps: vidé ? String(localized: "Vigyl a vidé le presse-papiers. Ne colle rien : un programme de ton Mac remplace les adresses. Ouvre Vigyl.", comment: "Notification, adresse remplacée")
                             : String(localized: "Ne colle pas : un programme de ton Mac remplace les adresses. Ouvre Vigyl.", comment: "Notification, adresse remplacée"))
         if réglages.niveau(de: .crypto) == .avecSon, let alarme = NSSound(named: NSSound.Name("Sosumi")) { alarme.play() }
         do {
@@ -2324,6 +2602,12 @@ final class Vigie {
         rapportsEnAttente[dépôt]?.cancel()
         rapportsEnAttente[dépôt] = Task {
             try? await Task.sleep(for: Self.retombéeClone)
+            // 150 tours de 2 s : cinq minutes. Au delà, un clone interrompu a laissé son verrou.
+            var tours = 0
+            while !Task.isCancelled, tours < 150, SurfaceExécution.cloneEnCours(dépôt) {
+                tours += 1
+                try? await Task.sleep(for: Self.retombéeClone)
+            }
             guard !Task.isCancelled else { return }
             await rapporteClone(dépôt: dépôt)
         }
@@ -2350,6 +2634,8 @@ final class Vigie {
 
     func reconnaîtSurface(_ c: ChangementExécution) {
         nouveautésSurface.removeAll { $0.fichier.chemin == c.fichier.chemin }
+        reconnusParEmm.insert(Self.clé(c))
+        noteTraitée(.surfaceExécution, .fichier(chemin: c.fichier.chemin))
         trace("surface", String(localized: "reconnu par toi : \(c.fichier.chemin)", comment: "Texte de Vigyl : trace, constat ou notification"))
     }
 
@@ -2699,9 +2985,11 @@ final class Vigie {
                 trace("capteurs", String(localized: "ÉCRITURE REFUSÉE : \(raison). Ce qui vient d'être mesuré n'est PAS ", comment: "Texte de Vigyl : trace, constat ou notification")
                       + String(localized: "enregistré, et sera revu comme neuf au prochain lancement.", comment: "Texte de Vigyl : trace, constat ou notification"))
             }
+            démarragesAveugles = await shield.emplacementsNonLus
+            élémentsDétaillésLus = await shield.détaillésLus
             for raison in await shield.aveugles {
                 trace("shield", String(localized: "AVEUGLE : \(raison). Les éléments déjà connus de cette source sont conservés, ", comment: "Texte de Vigyl : trace, constat ou notification")
-                      + String(localized: "ni comparés ni annoncés disparus. Le compte ci dessus est donc incomplet.", comment: "Texte de Vigyl : trace, constat ou notification"))
+                      + String(localized: "ni comparés ni annoncés disparus. Le compte ci-dessus est donc incomplet.", comment: "Texte de Vigyl : trace, constat ou notification"))
             }
             // `self` capturé en fort : Vigie vit aussi longtemps que l'app, et une fermeture Sendable
             // ne peut pas capturer une variable faible (avertissement Swift 6).
@@ -2828,6 +3116,7 @@ final class Vigie {
             trace("shield", String(localized: "neutralisé : \(élément.id) → quarantaine/\(q.nom)", comment: "Texte de Vigyl : trace, constat ou notification"))
             try await journal.ajoute(Constat(capteur: .persistance, sujet: .fichier(chemin: élément.id), trace: String(localized: "Désactivé par toi, mis en quarantaine : \(élément.nom)", comment: "Constat du journal"), intention: MesureIntention.maintenant(), niveau: .journal))
             nouveautésShield.removeAll { $0.élément.id == élément.id }
+            noteTraitée(.persistance, .fichier(chemin: élément.id))
             await rafraîchitQuarantaine()
             await scanneShield(déclencheur: String(localized: "neutralisation", comment: "Ce qui a déclenché une relecture de Défenses, écrit dans la trace"))
         } catch {
@@ -2953,6 +3242,7 @@ final class Vigie {
             trace("shield", String(localized: "ligne cron retirée par toi : \(élément.détail) ; crontab d'avant gardée dans \(sauvegarde.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))", comment: "Texte de Vigyl : trace, constat ou notification"))
             try await journal.ajoute(Constat(capteur: .persistance, sujet: .contrôle(nom: "cron"), trace: String(localized: "Ligne cron retirée par toi : \(élément.détail)", comment: "Constat du journal"), intention: MesureIntention.maintenant(), niveau: .journal))
             nouveautésShield.removeAll { $0.élément.id == élément.id }
+            noteTraitée(.persistance, .fichier(chemin: élément.id))
             await scanneShield(déclencheur: String(localized: "retrait d'une ligne cron", comment: "Ce qui a déclenché une relecture de Défenses, écrit dans la trace"))
         } catch {
             dernièreErreur = String(localized: "Retrait cron : \(error.localizedDescription)", comment: "Texte de Vigyl : trace, constat ou notification")
@@ -2982,6 +3272,8 @@ final class Vigie {
     /// « C'est moi » : la nouveauté sort de la liste à regarder, elle reste dans le journal et l'inventaire.
     func reconnaît(_ changement: ChangementPersistance) {
         nouveautésShield.removeAll { $0.élément.id == changement.élément.id }
+        reconnusParEmm.insert(Self.clé(changement))
+        noteTraitée(.persistance, .fichier(chemin: changement.élément.id))
         trace("shield", String(localized: "reconnu par toi : \(changement.élément.id)", comment: "Texte de Vigyl : trace, constat ou notification"))
     }
 
@@ -3004,7 +3296,7 @@ final class Vigie {
             trace("notifications", String(localized: "autorisées", comment: "Notifications permises par macOS"))
         case .denied:
             notificationsAutorisées = false
-            raisonNotifications = String(localized: "macOS a enregistré un refus pour Vigyl. Le niveau 3 continue d'apparaître dans le panneau, la barre de menus et le journal : la détection n'est pas dégradée, seule l'alerte sonore et visuelle manque. Toi seul peux le lever, dans Réglages Système, Notifications, Vigyl.", comment: "Texte de Vigyl : trace, constat ou notification")
+            raisonNotifications = Self.refusEnregistré
             trace("notifications", String(localized: "refusées par un réglage du système (statut denied), aucune nouvelle demande ne sera faite : macOS ne rouvre pas une demande déjà tranchée", comment: "Texte de Vigyl : trace, constat ou notification"))
         case .notDetermined:
             do {
@@ -3028,6 +3320,11 @@ final class Vigie {
         URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
     }
 
+    /// Le refus lu dans les réglages de macOS, au lancement comme en cours de route.
+    private static var refusEnregistré: String {
+        String(localized: "macOS a enregistré un refus pour Vigyl. Le niveau 3 continue d'apparaître dans le panneau, la barre de menus et le journal : la détection n'est pas dégradée, seule l'alerte sonore et visuelle manque. Toi seul peux le lever, dans Réglages Système, Notifications, Vigyl.", comment: "Texte de Vigyl : trace, constat ou notification")
+    }
+
     /// Relit l'autorisation sans jamais la DEMANDER. Deux appels différents qu'il ne faut pas
     /// confondre : demander ouvre une boîte et macOS refuse de la rouvrir une fois tranchée ;
     /// relire ne coûte rien et peut se faire cent fois.
@@ -3044,7 +3341,7 @@ final class Vigie {
         // `demandeAutorisationNotifications` qui écrit la ligne d'état initiale.
         let premierRelevé = notificationsAutorisées == nil
         notificationsAutorisées = autorisées
-        raisonNotifications = autorisées ? nil : raisonNotifications
+        raisonNotifications = autorisées ? nil : (raisonNotifications ?? Self.refusEnregistré)
         guard !premierRelevé else { return }
         trace("notifications", autorisées
               ? String(localized: "autorisées, changement vu sans redémarrage", comment: "Texte de Vigyl : trace, constat ou notification")
@@ -3095,6 +3392,29 @@ final class Vigie {
         UNUserNotificationCenter.current().add(requête) { erreur in
             if let erreur { Task { @MainActor in self.trace("notifications", String(localized: "ÉCHEC d'envoi : \(String(describing: erreur))", comment: "Texte de Vigyl : trace, constat ou notification")) } }
         }
+    }
+
+    func brancheLesRetours() {
+        guard Nuage.disponible else { return trace("retours", String(localized: "cette copie n'est pas signée pour iCloud : la page mène à GitHub", comment: "Texte de Vigyl : trace, constat ou notification")) }
+        let dis: (String) -> Void = { [weak self] in self?.trace("retours", $0) }
+        CompteDesRetours.partagé.trace = dis; Signalements.partagé.trace = dis; Demandes.partagé.trace = dis
+        let annonce: (String, String, CheminDesRetours.Cible) -> Void = { [weak self] t, c, ou in
+            self?.notifie(.retour, titre: t, corps: c, infos: ["retours": ou.texte])
+            self?.trace("retours", String(localized: "notification envoyée : \(t)", comment: "Texte de Vigyl : trace, constat ou notification"))
+        }
+        Signalements.partagé.notifie = annonce; Demandes.partagé.notifie = annonce
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            while true {
+                await vérifieLesRetours()
+                try? await Task.sleep(for: .seconds(CompteDesRetours.partagé.admin ? 300 : 1_800))
+            }
+        }
+    }
+
+    func vérifieLesRetours() async {
+        await Signalements.partagé.vérifieEnSilence()
+        await Demandes.partagé.vérifieEnSilence()
     }
 
     /// Les neuf capteurs. Appelé par `ouvreEtBat` UNE FOIS le verrou du journal pris, jamais avant.
@@ -3172,7 +3492,13 @@ final class Vigie {
     private func ouvreEtBat() async {
         let avantOuverture = Date()
         do {
-            try await journal.ouvre()
+            let faits = try await journal.ouvre()
+            if faits.octetsInachevés > 0 {
+                trace("journal", String(localized: "dernière ligne inachevée retirée, \(faits.octetsInachevés) octets : le Mac ou Vigyl s'est arrêté pendant l'écriture", comment: "Texte de Vigyl : trace, constat ou notification"))
+            }
+            if faits.joursÀLaCorbeille > 0 {
+                trace("journal", String(localized: "plus de \(Journal.rétentionJours) jours : \(faits.joursÀLaCorbeille) fichiers du journal mis à la Corbeille", comment: "Texte de Vigyl : trace, constat ou notification"))
+            }
         } catch ErreurJournal.autreÉcrivain(let chemin) {
             // Une autre instance de Vigyl tient le journal : celle-ci se tait au lieu de casser la
             // chaîne. Aucun capteur n'est lancé, cette instance n'a rien à faire ici.
@@ -3212,6 +3538,7 @@ final class Vigie {
             }
             #endif
             intégrité = intégritéInitiale
+            Task { await interrogeLeSecondTémoin() }
             try await journal.ajoute(Constat(
                 capteur: .vigyl, sujet: .vigyl,
                 trace: String(localized: "Démarrage. Chaîne : \(intégritéInitiale.lignes) lignes, \(intégritéInitiale.intacte ? String(localized: "intacte", comment: "Mot d'une trace") : String(localized: "CASSÉE", comment: "Mot d'une trace"))", comment: "Texte de Vigyl : trace, constat ou notification"),
@@ -3230,18 +3557,20 @@ final class Vigie {
         }
     }
 
+    @ObservationIgnored private var battementsPourLeFiltre = 0
     private func bat() async {
         let maintenant = horloge.maintenant()
         do {
             try await journal.ajoute(Constat(capteur: .vigyl, sujet: .vigyl, trace: "battement", intention: .inconnue, niveau: .journal))
             // Deuxième témoin : le journal unifié, que le système écrit et qu'un attaquant
             // sans la racine ne peut pas éditer rétroactivement (mécanisme 2, conditionné par M6).
-            journalUnifié.notice("battement \(maintenant.timeIntervalSince1970, privacy: .public)")
+            journalUnifié.notice("\(SecondTémoin.message(maintenant, self.dossierJournal), privacy: .public)")
             dernierBattement = maintenant
             dernièreErreur = nil
-            // Tant que les notifications ne sont pas autorisées, on relit à chaque battement : c'est
-            // un appel local et gratuit. Dès qu'elles le sont, on arrête de regarder.
-            if notificationsAutorisées != true { await relitLesNotifications() }
+            await relitLesNotifications()
+            // Un battement sur 6, soit chaque minute.
+            battementsPourLeFiltre += 1
+            if battementsPourLeFiltre % 6 == 0 { await vérifieQueLeFiltreTourne() }
         } catch {
             dernièreErreur = String(localized: "Battement : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification")
             trace("battement", String(localized: "ÉCHEC : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification"))
@@ -3321,7 +3650,7 @@ final class Vigie {
         while !Task.isCancelled {
             let é = Consommation.passeDirecte([moi], avant: avant)
             if avant != nil, let c = é.valeurs[moi], let cpu = c.cpu {
-                let mémoire = c.mémoire.map { Octets.lisible(Int(clamping: $0)) } ?? "?"
+                let mémoire = c.mémoire.map { Octets.mémoire(Int(clamping: $0)) } ?? "?"
                 let pourcent = cpu.formatted(.number.precision(.fractionLength(1)).locale(Langue.locale))
                 let ouvertes = rubriquesDeLaMinute.union([rubriqueAffichée]).filter { !$0.isEmpty }.sorted().joined(separator: ", ")
                 let rubriques = ouvertes.isEmpty ? String(localized: "aucune, fenêtre fermée", comment: "Ligne de coût : aucune rubrique affichée") : ouvertes
@@ -3450,11 +3779,38 @@ final class Vigie {
     func vérifieLaChaîne() async {
         do {
             intégrité = try await journal.vérifie()
+            await interrogeLeSecondTémoin()
             trace("journal", String(localized: "vérification : \(intégrité?.intacte == true ? String(localized: "intacte", comment: "Mot d'une trace") : String(localized: "CASSÉE", comment: "Mot d'une trace")), \(intégrité?.lignes ?? 0) lignes", comment: "Texte de Vigyl : trace, constat ou notification"))
         } catch {
             dernièreErreur = String(localized: "Vérification : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification")
             trace("journal", String(localized: "ÉCHEC de vérification : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification"))
         }
+    }
+
+    /// Voir `SecondTémoin`. Au lancement, puis à chaque « Vérifier la chaîne ». Un désaccord s'écrit au journal en niveau 2 : il se
+    /// voit et ne sonne pas, tant que ce contrôle n'a pas prouvé son silence sur des semaines (la règle de D68).
+    private func interrogeLeSecondTémoin() async {
+        let dossier = dossierJournal, maintenant = horloge.maintenant(), début = ContinuousClock.now
+        let t = await Task.detached(priority: .utility) { SecondTémoin.relis(dossier, maintenant: maintenant) }.value
+        // Moins d'une minute de battements ne confirme rien : c'est le cas au premier lancement de cette version, et après des
+        // jours Vigyl fermé. On redemande une fois, dix minutes plus tard.
+        secondTémoin = t.flatMap { $0.relus >= SecondTémoin.relusMinimum || !$0.confirme ? $0 : nil }
+        if secondTémoin == nil, !secondTémoinRedemandé {
+            secondTémoinRedemandé = true
+            Task { do { try await Task.sleep(for: .seconds(600)) } catch { return }; await interrogeLeSecondTémoin() }
+        }
+        let ms = Self.ms(ContinuousClock.now - début)
+        guard let t, t.relus > 0 else {
+            trace("journal", String(localized: "second témoin : aucun battement relu dans le journal de macOS, en \(ms) ms", comment: "Texte de Vigyl : trace, constat ou notification"))
+            return
+        }
+        let texte = String(localized: "second témoin : \(t.relus) battements relus dans le journal de macOS, \(t.absents) absents de celui de Vigyl", comment: "Texte de Vigyl : trace, constat ou notification")
+        trace("journal", texte + String(localized: ", en \(ms) ms", comment: "Durée, collée à une trace"))
+        guard !t.confirme else { return }
+        do {
+            _ = try await journal.ajoute(Constat(capteur: .vigyl, sujet: .vigyl, trace: texte, intention: .inconnue, niveau: .indicateur))
+            await rafraîchitRelevés()
+        } catch { trace("journal", String(localized: "ÉCHEC d'écriture au journal : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification")) }
     }
 
     // MARK: Log de débogage
@@ -3519,8 +3875,8 @@ final class Vigie {
             alertesCryptoNotifiées.insert(a.cléDAlerte)
             notifie(.crypto, titre: String(localized: "\(a.nom) n'a plus la signature attendue", comment: "Notification de la section Crypto"),
                     corps: blocagesD106[a.cléDAlerte]?.filtreActif == true
-                        ? String(localized: "Vigyl a coupé son réseau. Ne l'ouvre pas et ne tape aucune phrase de récupération. Ouvre la rubrique Crypto de Vigyl.", comment: "Notification de la section Crypto")
-                        : String(localized: "Ne l'ouvre pas et ne tape aucune phrase de récupération. Ouvre la rubrique Crypto de Vigyl.", comment: "Notification de la section Crypto"))
+                        ? String(localized: "Vigyl a coupé son réseau. Ne l'ouvre pas et ne tape aucune phrase de récupération. Ouvre la rubrique Garde crypto de Vigyl.", comment: "Notification de la section Crypto")
+                        : String(localized: "Ne l'ouvre pas et ne tape aucune phrase de récupération. Ouvre la rubrique Garde crypto de Vigyl.", comment: "Notification de la section Crypto"))
             if réglages.niveau(de: .crypto) == .avecSon {
                 if let alarme = NSSound(named: NSSound.Name("Sosumi")) { alarme.play() }
                 else { trace("crypto", String(localized: "son d'alarme Sosumi introuvable, seule la notification a sonné", comment: "Texte de Vigyl : trace, constat ou notification")) }
@@ -3544,7 +3900,7 @@ final class Vigie {
             guard e.verdict.alarme, !alertesCryptoNotifiées.contains(e.cléDAlerte), !alertesVues.contains(e.cléDAlerte) else { continue }
             alertesCryptoNotifiées.insert(e.cléDAlerte)
             notifie(.crypto, titre: String(localized: "\(e.nom) n'est pas l'extension officielle", comment: "Notification de la section Crypto"),
-                    corps: String(localized: "Dans \(e.navigateur). Ne tape aucune phrase de récupération dedans. Ouvre la rubrique Crypto de Vigyl.", comment: "Notification de la section Crypto"))
+                    corps: String(localized: "Dans \(e.navigateur). Ne tape aucune phrase de récupération dedans. Ouvre la rubrique Garde crypto de Vigyl.", comment: "Notification de la section Crypto"))
             if réglages.niveau(de: .crypto) == .avecSon, let alarme = NSSound(named: NSSound.Name("Sosumi")) { alarme.play() }
         }
         for e in état.échecs { trace("crypto", e) }
@@ -3608,7 +3964,7 @@ final class Vigie {
     var vérificationÀMontrer: UUID?
     @ObservationIgnored private var indexDuJournalDeBord: [String: Relevé.ID] = [:]
 
-    private static func cléDIndex(_ capteur: CapteurID, _ sujet: Sujet) -> String { "\(capteur.rawValue)|\(String(describing: sujet))" }
+    private static func cléDIndex(_ capteur: CapteurID, _ sujet: Sujet) -> String { "\(capteur.rawValue)|\(sujet.clé)" }
 
     /// Le fait le plus récent de ce capteur et de ce sujet, s'il est dans les 30 jours chargés.
     func dernierFait(_ capteur: CapteurID, _ sujet: Sujet) -> Relevé.ID? {
@@ -3768,6 +4124,9 @@ extension Vigie {
     func enregistreLaPerformance() async {
         chargeLesMomentsMarqués()
         nettoieLesVieuxRelevés()
+        // Refait chaque jour : Vigyl reste allumée des semaines, un nettoyage au seul lancement
+        // laissait les relevés s'empiler.
+        var prochainNettoyage = horloge.maintenant().addingTimeInterval(86_400)
         await relisLesRelevésRécents()
         await calculeLesPériodesDuDémarrage()
         var compteursAvant = Consommation.compteursGlobaux()
@@ -3837,6 +4196,10 @@ extension Vigie {
             }
             écrisLeRelevé(relevé)
             instantDuDernierRelevé = .now
+            if horloge.maintenant() >= prochainNettoyage {
+                nettoieLesVieuxRelevés()
+                prochainNettoyage = horloge.maintenant().addingTimeInterval(86_400)
+            }
             // 180 relevés, soit 30 minutes : la période « 2 h après » se complète tant qu'elle
             // n'est pas close, puis ne bouge plus et n'est plus relue.
             relevésDepuisLeCalcul += 1
@@ -3929,7 +4292,7 @@ extension Vigie {
         let ws = r?.windowServerCPU.map { "\(Int($0.rounded())) %" } ?? "?"
         let cpu = r?.cpuOccupé.map { "\(Int($0.rounded())) %" } ?? "?"
         let tête = parCPU.prefix(3).map { "\($0.nom) \(Int($0.cpu.rounded())) %" }.joined(separator: ", ")
-        let lourde = parMémoire.prefix(3).map { "\($0.nom) \(Octets.lisible($0.mémoire))" }.joined(separator: ", ")
+        let lourde = parMémoire.prefix(3).map { "\($0.nom) \(Octets.mémoire($0.mémoire))" }.joined(separator: ", ")
         trace("performance", String(localized: "ralentissement signalé par toi : WindowServer \(ws), processeur \(cpu), pression mémoire \(r?.pression.map(String.init) ?? "?"), \(rapports.count) rapports de macOS en 10 min ; processeur : \(tête) ; mémoire : \(lourde)", comment: "Trace d'un ralentissement signalé"))
     }
 
@@ -3995,7 +4358,7 @@ nonisolated struct LigneLive: Identifiable, Sendable, Equatable {
 /// Le rattrapage du fichier du jour, préparé hors de l'acteur principal. Voir `Vigie.rattrapageEnCours`.
 nonisolated struct RattrapagePréparé: Sendable {
     var agrégat: AgrégatFlux
-    var triplets: Set<String> = []
+    var triplets: Set<Int> = []
     var fluxNouveaux = 0
     var relevésOctets = 0
     var derniers: [FluxVu] = []
@@ -4241,10 +4604,10 @@ extension Vigie {
         await diagnostique(alertes: dernierDiagnostic?.alertes ?? [], àDécider: dernierDiagnostic?.àDécider ?? 0)
         guard let a = avant, let d = dernierDiagnostic, let b = d.disponible else { return }
         let gagné = b >= a
-        let écart = Octets.lisible(Int(clamping: gagné ? b - a : a - b))
+        let écart = Octets.mémoire(Int(clamping: gagné ? b - a : a - b))
         effetDuDernierGeste = gagné
-            ? String(localized: "\(quoi) : mémoire disponible \(Octets.lisible(Int(clamping: a))) avant, \(Octets.lisible(Int(clamping: b))) après, \(écart) rendus", comment: "Effet mesuré d'un bouton du diagnostic")
-            : String(localized: "\(quoi) : mémoire disponible \(Octets.lisible(Int(clamping: a))) avant, \(Octets.lisible(Int(clamping: b))) après, rien de rendu pour l'instant", comment: "Effet mesuré d'un bouton du diagnostic")
+            ? String(localized: "\(quoi) : mémoire disponible \(Octets.mémoire(Int(clamping: a))) avant, \(Octets.mémoire(Int(clamping: b))) après, \(écart) rendus", comment: "Effet mesuré d'un bouton du diagnostic")
+            : String(localized: "\(quoi) : mémoire disponible \(Octets.mémoire(Int(clamping: a))) avant, \(Octets.mémoire(Int(clamping: b))) après, rien de rendu pour l'instant", comment: "Effet mesuré d'un bouton du diagnostic")
         trace("diagnostic", effetDuDernierGeste ?? "")
         dernierDiagnostic = d.avecEffet(effetDuDernierGeste)
     }
@@ -4288,10 +4651,7 @@ extension Vigie {
         fichiersSurface = (0..<31).map { i in
             FichierExécutable(chemin: "/exemple/\(i)", famille: .environnement, description: "", empreinte: "", premièreVue: maintenant, dernièreModification: maintenant)
         }
-        arrivées = (0..<214).map { i in
-            Arrivée(chemin: "/exemple/\(i)", nom: "\(i)", nature: .archive, taille: 1, dateFichier: maintenant,
-                    quarantaine: i < 96 ? "0083" : "", téléchargéPar: "Safari", signature: nil, teamID: nil, vueLe: maintenant)
-        }
+        montreLesFichiersEtLesAlertesFictifs(maintenant)
         contrôles = (0..<9).map { i in
             Contrôle(id: "exemple.\(i)", nom: "\(i)", pourquoi: "", commande: "", verdict: .bon("ok"), trace: "", lienRéglages: nil)
         }
@@ -4299,6 +4659,48 @@ extension Vigie {
         sessionsOuvertes = [SessionOuverte(utilisateur: "alex", ligne: "console", hôte: "", depuis: maintenant)]
         portesÀDistance = PortesÀDistance(àLÉcoute: [], connexions: [])
         comptesDuMac = ComptesDuMac(personnes: ["alex": 501], administrateurs: ["alex"])
+    }
+
+    /// Des fichiers et des alertes inventés, pour les captures d'Analyse virus et d'Alertes.
+    private func montreLesFichiersEtLesAlertesFictifs(_ m: Date) {
+        func téléchargé(_ nom: String, _ n: NatureArrivée, _ mo: Int, _ heures: Double, _ équipe: String?) -> Arrivée {
+            Arrivée(chemin: "/exemple/Downloads/" + nom, nom: nom, nature: n, taille: mo * 1_048_576, dateFichier: m.addingTimeInterval(-heures * 3600),
+                    quarantaine: "0083", téléchargéPar: "Safari", signature: équipe == nil ? "code object is not signed at all" : nil, teamID: équipe, vueLe: m.addingTimeInterval(-heures * 3600))
+        }
+        let nouvelle = téléchargé("NoteSync-2.4.dmg", .image, 48, 0.3, "H7K2M9P4QX")
+        let programmes = [nouvelle, téléchargé("Photo Editor 9.dmg", .image, 212, 26, "Q3W8E5R1TY"), téléchargé("field-kit-arm64.zip", .archive, 14, 31, nil),
+                          téléchargé("Free Converter.pkg", .paquet, 9, 50, nil), téléchargé("setup.command", .script, 1, 75, nil), téléchargé("Weather Fonts.zip", .archive, 3, 98, nil)]
+        arrivées = programmes + (0..<208).map { i in
+            Arrivée(chemin: "/exemple/\(i).pdf", nom: "Document \(i).pdf", nature: .autre, taille: 400_000 + i * 9_000, dateFichier: m.addingTimeInterval(-400_000 - Double(i) * 9_000),
+                    quarantaine: i < 90 ? "0083" : "", téléchargéPar: "Safari", signature: nil, teamID: nil, vueLe: m)
+        }
+        nouvellesArrivées = [nouvelle]
+        func service(_ s: ServiceAntivirus, _ v: VerdictService) -> RéponseService { RéponseService(service: s, verdict: v, codeHTTP: 200, ms: 180, brut: "") }
+        vérificationsFaites = programmes.enumerated().map { i, a in
+            let mauvais = i == 3
+            return VérificationFaite(id: UUID(), nom: a.nom, chemin: a.chemin, empreinte: String(repeating: "\(i)a", count: 32), date: a.dateFichier.addingTimeInterval(4),
+                                     réponses: [service(.virusTotal, mauvais ? .reconnu(moteurs: 23, sur: 64, nom: "Adload") : (i == 2 ? .inconnu : .rienTrouvé(sur: 61))),
+                                                service(.malwareBazaar, .inconnu)], sautés: [], taille: a.taille, nature: a.nature.texte, téléchargéPar: "Safari",
+                                     signature: a.signature, teamID: a.teamID, venuDuRéseau: true, àLaDemande: i == 4, règles: a.nature.exécutable ? [] : nil)
+        }
+        func fait(_ c: CapteurID, _ s: Sujet, _ trace: String, _ n: Niveau, _ heures: Double) -> Relevé {
+            Relevé(id: UUID(), date: m.addingTimeInterval(-heures * 3600), capteur: c, sujet: s, trace: trace,
+                   intention: Intention(secondesDepuisDernièreEntrée: 4, appAuPremierPlan: "com.apple.dt.Xcode", pressePapiersChangéIlYA: nil), niveau: n, empreintePrécédente: "")
+        }
+        let projet = "/exemple/Code/Weather/"
+        journalDeBord = [
+            fait(.arrivées, .fichier(chemin: nouvelle.chemin), "NoteSync-2.4.dmg", .interruption, 0.3),
+            fait(.surfaceExécution, .fichier(chemin: projet + ".mcp.json"), ".mcp.json", .interruption, 0.9),
+            fait(.surfaceExécution, .fichier(chemin: "/exemple/Code/Field Kit/.mcp.json"), ".mcp.json", .interruption, 1.0),
+            fait(.surfaceExécution, .fichier(chemin: projet + ".mcp.json"), ".mcp.json", .interruption, 1.1),
+            fait(.réseau, .application(identifiant: "com.example.notesync"), "NoteSync", .indicateur, 1.4),
+            fait(.arrivées, .vérificationAntivirus(empreinte: vérificationsFaites[3].empreinte, chemin: programmes[3].chemin), "Free Converter.pkg", .interruption, 50),
+            fait(.persistance, .fichier(chemin: "exemple.1"), "com.example.photoeditor.helper", .interruption, 26),
+            fait(.surfaceExécution, .fichier(chemin: projet + "Weather.xcodeproj/project.pbxproj"), "project.pbxproj", .interruption, 27),
+            fait(.réseau, .application(identifiant: "com.apple.Maps"), "Maps", .indicateur, 28),
+        ].sorted { $0.date > $1.date }
+        for r in journalDeBord where r.capteur == .persistance || r.date < m.addingTimeInterval(-27.5 * 3600) && r.capteur == .réseau { alertesTraitées["relevé|\(r.id.uuidString)"] = m }
+        journalDeBordChargé = true
     }
 }
 #endif

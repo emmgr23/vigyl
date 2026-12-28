@@ -100,7 +100,7 @@ actor RegistreParoles {
             return passage
         }
 
-        var par = Dictionary(uniqueKeysWithValues: courant.applications.map { ($0.identifiant, $0) })
+        var par = Dictionary(courant.applications.map { ($0.identifiant, $0) }, uniquingKeysWith: { a, _ in a })
         for identifiant in identifiants.sorted() {
             if var connue = par[identifiant] {
                 connue.dernièreParole = maintenant
@@ -147,7 +147,7 @@ actor RegistreParoles {
     /// Toutes les premières paroles connues, pour l'interface. Une copie, pas la table.
     func premièresParoles() -> [String: Date] {
         guard let registre else { return [:] }
-        return Dictionary(uniqueKeysWithValues: registre.applications.map { ($0.identifiant, $0.premièreParole) })
+        return Dictionary(registre.applications.map { ($0.identifiant, $0.premièreParole) }, uniquingKeysWith: { a, _ in a })
     }
 
     var compte: Int { registre?.applications.count ?? 0 }

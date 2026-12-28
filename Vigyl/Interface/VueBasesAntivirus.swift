@@ -9,7 +9,19 @@ import SwiftUI
 
 struct VueBasesAntivirus: View {
     @Environment(Vigie.self) private var vigie
-    @Environment(Assistant.self) private var assistant
+    /// Par où on entre : Fichiers entrés montre tout ce qui est arrivé, Règles d'Apple déplie sa section.
+    var porte: Rubrique = .bases
+    @State private var montre: FichierEntré.Provenance = .programmes
+    /// La liste affichée, réunie hors de l'écran : 41 ms pour 8 600 lignes, trop pour chaque dessin.
+    @State private var réunis: [FichierEntré] = []
+    private struct Clé: Equatable {
+        let montre: FichierEntré.Provenance, vérifications: Int, vérification: UUID?, arrivées: Int, arrivée: Date?, analyses: Int, analyse: Date?
+    }
+    private var clé: Clé {
+        Clé(montre: montre, vérifications: vigie.vérificationsFaites.count, vérification: vigie.vérificationsFaites.first?.id, arrivées: vigie.arrivées.count,
+            arrivée: vigie.arrivées.first?.dateFichier, analyses: vigie.analyses.count, analyse: vigie.analyses.first?.date)
+    }
+    @State private var règlesOuvertes = false
     /// Vrai pendant qu'un fichier glissé survole la zone de dépôt.
     @State private var survolDeDépôt = false
     @State private var saisies: [ServiceAntivirus: String] = [:]
@@ -31,7 +43,7 @@ struct VueBasesAntivirus: View {
     /// Le fichier choisi par « Vérifier un fichier », tant que sa vérification tourne.
     @State private var enVérification: String?
     /// Les lignes de l'historique ouvertes sur leur détail.
-    @State private var ouvertes: Set<UUID> = []
+    @State private var ouvertes: Set<String> = []
     @State private var toutLHistorique = false
     @State private var servicesOuverts = true
     @State private var servicesOuvertsChoisi: Bool?
@@ -46,8 +58,14 @@ struct VueBasesAntivirus: View {
     var body: some View {
         ScrollViewReader { lecteur in
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    pied
+                VStack(alignment: .leading, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(Rubrique.bases.titre).font(.system(size: 30, weight: .semibold))
+                        Text("Chaque programme ou archive que tu télécharges est vérifié tout seul. S'il est reconnu dangereux, une notification te prévient.")
+                            .font(.system(size: 15)).foregroundStyle(Thème.texteSecondaire).fixedSize(horizontal: false, vertical: true)
+                    }
+                    zoneDeDépôt
+                    fichiers
                     VStack(alignment: .leading, spacing: 16) {
                         enTêteDesServices
                         // ClamAV retiré de Vigyl (D104) mais encore installé : on peut le désinstaller
@@ -63,15 +81,31 @@ struct VueBasesAntivirus: View {
                             }
                         }
                     }
+                    SectionDesRègles(ouverte: $règlesOuvertes).id("règles")
                 }
                 .padding(24)
                 .frame(maxWidth: 1180, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
+            .onChange(of: porte, initial: true) { _, p in
+                switch p {
+                case .arrivées: montre = .téléchargés
+                case .analyse:
+                    règlesOuvertes = true
+                    // Une règle qui a réagi se lit sur la ligne du fichier, en haut ; sinon, on va aux règles.
+                    guard vigie.analysesÀRegarder.isEmpty else { return }
+                    Task {
+                        do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+                        withAnimation { lecteur.scrollTo("règles", anchor: .top) }
+                    }
+                default: break
+                }
+            }
             .onChange(of: vigie.vérificationÀMontrer, initial: true) { _, id in
-                guard let id else { return }
+                guard let demandée = id else { return }
+                let id = demandée.uuidString
                 ouvertes.insert(id)
-                if !vigie.vérificationsFaites.prefix(Self.lignesAffichées).contains(where: { $0.id == id }) { toutLHistorique = true }
+                if !réunis.prefix(Self.lignesAffichées).contains(where: { $0.id == id }) { toutLHistorique = true }
                 vigie.vérificationÀMontrer = nil
                 Task {
                     // Une trame, le temps que la ligne ouverte existe avant qu'on y défile.
@@ -81,6 +115,7 @@ struct VueBasesAntivirus: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeur = $0 }
+        .task(id: clé) { await réunis() }
         .onAppear {
             relisLesClés()
             relisLesTests()
@@ -100,7 +135,7 @@ struct VueBasesAntivirus: View {
             HStack(spacing: 10) {
                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
                     .rotationEffect(.degrees(servicesOuverts ? 90 : 0))
-                Text("Services branchés").font(.system(.title3, design: .rounded).weight(.semibold))
+                Text("Antivirus branchés").font(.system(.title3, design: .rounded).weight(.semibold))
                 Text("\(branchés) sur \(ServiceAntivirus.proposés.count)")
                     .font(.callout.weight(.medium)).foregroundStyle(.secondary)
                 Spacer(minLength: 12)
@@ -130,18 +165,11 @@ struct VueBasesAntivirus: View {
 
     private var entête: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text("Bases antivirus").font(.system(.title2, design: .rounded).weight(.semibold))
-                Text("\(branchés) sur \(ServiceAntivirus.proposés.count) branchés")
-                    .font(.callout.weight(.medium)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 10).padding(.vertical, 3)
-                    .background(.background.secondary, in: .capsule)
-            }
-            Text("VirusTotal suffit : environ 70 antivirus d'un coup. MalwareBazaar ajoute un second avis, celui des chercheurs, sur les logiciels malveillants les plus récents.")
+            Text("VirusTotal suffit : environ 70 antivirus d'un coup. MalwareBazaar ajoute un second avis, celui des chercheurs, sur les logiciels malveillants les plus récents. La même empreinte n'est pas redemandée pendant 24 heures.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 12) {
-                promesse("number", "Seule l'empreinte part", "64 caractères qui identifient le fichier. Le fichier lui même ne quitte jamais ton Mac.")
+                promesse("number", "Seule l'empreinte part", "64 caractères qui identifient le fichier. Le fichier lui-même ne quitte jamais ton Mac.")
                 promesse("key.horizontal", "Tes clés restent chez toi", "Rangées dans le trousseau de ton Mac, jamais dans un fichier ni dans le journal.")
                 promesse("checkmark.seal", "Rien n'est promis « sain »", "« Aucun antivirus ne le reconnaît » dit ce qui est mesuré, pas que le fichier est sûr.")
             }
@@ -161,31 +189,48 @@ struct VueBasesAntivirus: View {
         .surfaceDeCarte()
     }
 
-    // MARK: Les fichiers vérifiés
+    // MARK: Les fichiers
 
-    private var pied: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Historique des fichiers vérifiés").font(.system(.title3, design: .rounded).weight(.semibold))
-                if !vigie.vérificationsFaites.isEmpty {
-                    Text("\(vigie.vérificationsFaites.count)")
-                        .font(.callout.weight(.medium).monospacedDigit()).foregroundStyle(.secondary)
-                        .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(.background.secondary, in: .capsule)
-                }
+    private func réunis() async {
+        let (v, a, x, m) = (vigie.vérificationsFaites, vigie.arrivées, vigie.analyses, montre)
+        let l = await Task.detached(priority: .userInitiated) { FichierEntré.réunis(vérifications: v, arrivées: a, analyses: x).filter { $0.est(m) } }.value
+        if !Task.isCancelled { réunis = l }
+    }
+
+    private var fichiers: some View {
+        let l = réunis
+        let attente = Set(vigie.nouvellesArrivées.map(\.chemin))
+        // Ce qui est dangereux ou attend une réponse, en haut, quel que soit son âge.
+        let signalés = Dictionary(vigie.analysesÀRegarder.flatMap { a in [(a.chemin, a.chemin), (a.nom, a.chemin)] }, uniquingKeysWith: { a, _ in a })
+        let devant = l.filter { signalé($0, signalés) != nil || (attente.contains($0.chemin) && $0.arrivée != nil) }
+        let devantIds = Set(devant.map(\.id))
+        let reste = l.filter { !devantIds.contains($0.id) }
+        let visibles = toutLHistorique ? reste : Array(reste.prefix(Self.lignesAffichées))
+        return VStack(alignment: .leading, spacing: 12) {
+            if !devant.isEmpty {
+                ÉtiquetteDeSection(titre: String(localized: "À confirmer", comment: "Section d'une page"), précision: String(localized: "est-ce toi qui les as téléchargés ?", comment: "Analyse virus, section À confirmer"))
+                carteDe(devant, attente: attente, signalés: signalés)
             }
-            zoneDeDépôt
-            Text("Chaque programme, image disque, paquet ou archive téléchargé est vérifié tout seul par les services branchés ci dessous. Si l'un d'eux le reconnaît, une notification part avec une alarme. La même empreinte n'est pas redemandée pendant 24 heures.")
-                .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if vigie.vérificationsFaites.isEmpty && enVérification == nil {
+            HStack(spacing: 12) {
+                Picker("", selection: $montre) {
+                    Text("Programmes et archives").tag(FichierEntré.Provenance.programmes)
+                    Text("Tous les téléchargements").tag(FichierEntré.Provenance.téléchargés)
+                    Text("Créés sur ce Mac").tag(FichierEntré.Provenance.créésIci)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .help("« Tous les téléchargements » : aussi les images, les documents et les vidéos. « Créés sur ce Mac » : les programmes et les scripts qui n'arrivent pas du réseau. Dans Téléchargements, Bureau et Documents.")
+                Text("\(l.count) fichiers").font(.system(size: 13).monospacedDigit()).foregroundStyle(Thème.texteTertiaire)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, devant.isEmpty ? 0 : 10)
+            if l.isEmpty && enVérification == nil {
                 Text("Aucun fichier vérifié pour l'instant.")
                     .font(.callout).foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 18)
                     .surfaceDeCarte()
             } else {
-                VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
                     if let enCours = enVérification {
                         HStack(spacing: 10) {
                             ProgressView().controlSize(.small)
@@ -193,24 +238,14 @@ struct VueBasesAntivirus: View {
                             Spacer()
                         }
                         .padding(14)
-                        Divider()
+                        LiseréDeLigne(retrait: 14)
                     }
-                    let visibles = toutLHistorique ? vigie.vérificationsFaites : Array(vigie.vérificationsFaites.prefix(Self.lignesAffichées))
-                    ForEach(Array(visibles.enumerated()), id: \.element.id) { i, f in
-                        ligneVérifiée(f).id(f.id)
-                        if ouvertes.contains(f.id) {
-                            DétailDUneVérification(vérification: f)
-                                .padding(.horizontal, 14).padding(.bottom, 14)
-                                .padding(.leading, 28)
-                                .transition(.opacity)
-                        }
-                        if i < visibles.count - 1 { Divider().padding(.leading, 14) }
-                    }
-                    if !toutLHistorique && vigie.vérificationsFaites.count > Self.lignesAffichées {
-                        Divider()
-                        Button("Afficher les \(vigie.vérificationsFaites.count) vérifications") { toutLHistorique = true }
+                    lignes(visibles, attente: attente, signalés: signalés)
+                    if reste.count > visibles.count {
+                        LiseréDeLigne(retrait: 0)
+                        Button("Afficher les \(reste.count) fichiers") { toutLHistorique = true }
                             .buttonStyle(.borderless)
-                            .padding(12)
+                            .frame(maxWidth: .infinity).padding(12)
                     }
                 }
                 .surfaceDeCarte()
@@ -218,8 +253,32 @@ struct VueBasesAntivirus: View {
         }
     }
 
+    private func carteDe(_ l: [FichierEntré], attente: Set<String>, signalés: [String: String]) -> some View {
+        lignes(l, attente: attente, signalés: signalés).surfaceDeCarte()
+    }
+
+    /// L'alerte d'une règle d'Apple encore ouverte : par le chemin, ou par le nom pour une app, dont c'est
+    /// l'exécutable intérieur qui a été lu.
+    private func signalé(_ f: FichierEntré, _ s: [String: String]) -> String? {
+        guard f.règles?.isEmpty == false else { return nil }
+        return s[f.chemin] ?? s[f.nom]
+    }
+
+    private func lignes(_ l: [FichierEntré], attente: Set<String>, signalés: [String: String]) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(l.enumerated()), id: \.element.id) { i, f in
+                if i > 0 { LiseréDeLigne(retrait: 14) }
+                LigneDeFichierEntré(fichier: f, ouverte: ouvertes.contains(f.id), enAttente: attente.contains(f.chemin) && f.arrivée != nil, signalé: signalé(f, signalés), branché: branchés > 0,
+                                 bascule: { withAnimation(.snappy(duration: 0.2)) { if ouvertes.remove(f.id) == nil { ouvertes.insert(f.id) } } },
+                                 vérifie: { vérifie([URL(fileURLWithPath: f.chemin)]) })
+                    .id(f.id)
+            }
+        }
+    }
+
     private var zoneDeDépôt: some View {
-        let actif = branchés > 0
+        // Les règles d'Apple tournent sur ce Mac, sans clé : la zone sert même sans aucun service branché.
+        let actif = branchés > 0 || vigie.règles != nil
         return HStack(spacing: 16) {
             Image(systemName: survolDeDépôt ? "arrow.down.doc.fill" : "arrow.down.doc")
                 .font(.system(size: 26, weight: .regular))
@@ -228,7 +287,8 @@ struct VueBasesAntivirus: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(actif ? "Dépose un fichier ici pour le vérifier" : "Branche au moins un service pour vérifier un fichier")
                     .font(.callout.weight(.semibold))
-                Text("Ou choisis le. Seule son empreinte part vers les services, jamais le fichier.")
+                Text(branchés > 0 ? "Les règles d'Apple le lisent sur ton Mac, et seule son empreinte part vers les antivirus. Jamais le fichier."
+                                  : "Les règles d'Apple le lisent sur ton Mac. Branche un service plus bas pour ajouter environ 70 antivirus.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -238,7 +298,7 @@ struct VueBasesAntivirus: View {
             } label: {
                 Label("Choisir un fichier", systemImage: "folder")
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.neutre)
             .disabled(!actif)
         }
         .padding(18)
@@ -256,75 +316,6 @@ struct VueBasesAntivirus: View {
             vérifie(fichiers)
             return true
         } isTargeted: { survolDeDépôt = $0 }
-    }
-
-    private func ligneVérifiée(_ f: VérificationFaite) -> some View {
-        let ouverte = ouvertes.contains(f.id)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Button {
-                    withAnimation(.snappy(duration: 0.2)) {
-                        if ouverte { ouvertes.remove(f.id) } else { ouvertes.insert(f.id) }
-                    }
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(ouverte ? 90 : 0))
-                        Image(systemName: f.reconnu ? "exclamationmark.octagon.fill" : "doc")
-                            .foregroundStyle(f.reconnu ? Color.red : Color.secondary)
-                            .frame(width: 18)
-                        Text(f.nom).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                        if f.àLaDemande {
-                            Text("déposé").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                                .padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(Color.secondary.opacity(0.12), in: .capsule)
-                        }
-                        Spacer(minLength: 8)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                Text(f.date.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: f.chemin)])
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                }
-                .buttonStyle(.borderless)
-                .help(String(localized: "Montrer dans le Finder", comment: "Bases antivirus"))
-                Button {
-                    assistant.explique(.vérificationAntivirus(empreinte: f.empreinte), vigie: vigie)
-                } label: {
-                    Label("Demander à l'IA", systemImage: "sparkles").font(.caption.weight(.semibold))
-                }
-                .buttonStyle(.glass)
-                .controlSize(.small)
-            }
-            PucesÀLaLigne(espacement: 6) {
-                ForEach(f.réponses, id: \.service) { r in puceDeVerdict(r) }
-                ForEach(f.sautés, id: \.self) { t in
-                    Text(t).font(.caption).foregroundStyle(.secondary)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.secondary.opacity(0.12), in: .capsule)
-                }
-            }
-            .padding(.leading, 46)
-        }
-        .padding(14)
-    }
-
-    private func puceDeVerdict(_ r: RéponseService) -> some View {
-        let couleur: Color = switch r.verdict {
-        case .reconnu, .suspect: .red
-        case .rienTrouvé, .inconnu: .secondary
-        case .cléRefusée, .quotaAtteint, .erreur: .orange
-        }
-        return Text(Vigie.bilan(r))
-            .font(.caption.weight(.medium))
-            .foregroundStyle(couleur == .secondary ? Color.primary : couleur)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(couleur.opacity(0.12), in: .capsule)
     }
 
     /// Le bouton « Vérifier un fichier » : le même chemin qu'un téléchargement, sur un fichier choisi.
@@ -346,7 +337,7 @@ struct VueBasesAntivirus: View {
             for url in urls {
                 enVérification = String(localized: "Vérification de \(url.lastPathComponent)…", comment: "Bases antivirus")
                 vigie.trace("antivirus", String(localized: "vérification demandée par toi : \(url.lastPathComponent)", comment: "Texte de Vigyl : trace, constat ou notification"))
-                await vigie.vérifieEnLigne(chemin: url.path, nom: url.lastPathComponent, àLaDemande: true)
+                await vigie.vérifieÀLaDemande(chemin: url.path, nom: url.lastPathComponent)
             }
             enVérification = nil
         }
@@ -896,7 +887,7 @@ struct DétailDUneVérification: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background((v.reconnu ? Color.red : Color.secondary).opacity(0.08), in: .rect(cornerRadius: 10))
+            .background((v.dangereux ? Color.red : Color.secondary).opacity(0.08), in: .rect(cornerRadius: 10))
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 5) {
                 if let t = v.taille { ligne(String(localized: "Taille", comment: "Libelle d'un fait mesure"), Octets.lisible(t)) }
                 if let n = v.nature { ligne(String(localized: "Nature", comment: "Libelle d'un fait mesure"), n) }
@@ -920,7 +911,7 @@ struct DétailDUneVérification: View {
             if !v.sautés.isEmpty {
                 Text(v.sautés.joined(separator: " ; ")).font(.caption).foregroundStyle(.secondary)
             }
-            if !v.reconnu {
+            if !v.dangereux, !v.réponses.isEmpty {
                 Text("Aucun service ne reconnaît ce fichier. Ce n'est pas une preuve qu'il est sûr : un fichier tout neuf n'est connu de personne.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -1029,5 +1020,75 @@ struct DétailDUneVérification: View {
         }
         .padding(12)
         .background(Color.primary.opacity(0.03), in: .rect(cornerRadius: 10))
+    }
+}
+
+// MARK: - Les règles d'Apple
+
+/// LES RÈGLES D'APPLE, repliées sous les services (leur page est partie le 23 décembre 2026) : le nombre, la
+/// croissance, les familles, et le détail technique. Ce sont des règles écrites par Apple, pas un verdict de
+/// Vigyl : « aucune n'a réagi » est une mesure, « ce fichier est sain » serait une promesse (D8).
+struct SectionDesRègles: View {
+    @Environment(Vigie.self) private var vigie
+    @Binding var ouverte: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Button { withAnimation(.snappy(duration: 0.2)) { ouverte.toggle() } } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary).rotationEffect(.degrees(ouverte ? 90 : 0))
+                    Text(Rubrique.analyse.titre).font(.system(.title3, design: .rounded).weight(.semibold))
+                    if let r = vigie.règles {
+                        Text("\(r.règlesTotales) règles, sur ton Mac").font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                    } else {
+                        Text("pas chargées").font(.callout.weight(.medium)).foregroundStyle(.orange)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            if ouverte {
+                CarteRèglesDApple(règles: vigie.règles, historique: vigie.historiqueRègles, analysesDuJour: vigie.analyses.count,
+                                  ontRéagi: vigie.analyses.filter(\.aRéagi).count, msAnalyses: vigie.analyses.reduce(0) { $0 + $1.duréeMs },
+                                  maintenant: vigie.horloge.maintenant(), vérification: vigie.vérificationXProtect,
+                                  vérifie: { Task { await vigie.vérifieXProtect() } }, ouvre: {})
+                if let r = vigie.règles { technique(r) }
+                else if case .aveugle(let raison) = vigie.états[.analyse] ?? .aveugle(raison: .pasConstruit) {
+                    Label(raison.texte, systemImage: "eye.slash").font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Vigyl ne télécharge AUCUNE règle. Il lit celles que macOS a déjà sur le disque, qu'Apple signe et met à jour. Il n'y a donc rien à empoisonner en amont.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func technique(_ r: ÉtatRègles) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let v = r.versionXProtect {
+                ligne(String(localized: "Version", comment: "Libelle d'un fait mesure"), v.texte(depuis: vigie.horloge.maintenant()))
+            } else {
+                Label("La commande xprotect n'a pas rendu de version reconnaissable. Les règles sont compilées, mais Vigyl ne sait pas les dater.", systemImage: "eye.slash")
+                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true).padding(12)
+            }
+            ligne(String(localized: "Règles chargées", comment: "Libelle d'un fait mesure"),
+                  "\(r.règlesTotales) · " + r.règlesParFichier.map { "\($0.fichier) \($0.règles.map(String.init) ?? String(localized: "non compté"))" }.joined(separator: ", "))
+            ligne(String(localized: "Compilées en", comment: "Libelle d'un fait mesure"), "\(r.duréeCompilationMs) ms, \(Octets.lisible(r.octetsCompilés))")
+            ForEach(r.fichiers, id: \.self) { f in
+                LienFichier(chemin: f, police: .caption, couleur: .secondary).padding(.horizontal, 14).padding(.vertical, 6)
+            }
+        }
+        .padding(.vertical, 6)
+        .surfaceDeCarte()
+    }
+
+    private func ligne(_ clé: String, _ valeur: String) -> some View {
+        HStack {
+            Text(verbatim: clé).font(.callout)
+            Spacer(minLength: 12)
+            Text(verbatim: valeur).font(.callout.monospacedDigit()).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(2).multilineTextAlignment(.trailing)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 7)
+        .explicableEnFond(.élémentInterface(clé: "capteur.7"))
     }
 }

@@ -4,7 +4,7 @@
 //  RÈGLE TENUE, ÉCRITE DANS LA DEMANDE À APPLE : événements NOTIFY seulement. Aucun AUTH, aucune
 //  opération refusée. Veille constate, elle n'empêche rien.
 //
-//  Ce qu'elle écrit : un relevé texte, réécrit toutes les 5 s, dans
+//  Ce qu'elle écrit : un relevé texte, SEULEMENT QUAND IL CHANGE et toutes les 30 s au plus pour de simples comptes, dans
 //  /Library/Application Support/Vigyl/Veille/banc.txt, que le banc M23 de l'app relit. Jamais le
 //  contenu d'un fichier : un chemin, le programme qui l'a ouvert, et des comptes.
 
@@ -31,6 +31,12 @@ final class Relevé: @unchecked Sendable {
 
     /// 60 lignes remarquables au plus : le relevé reste lisible et la mémoire bornée.
     static let lignesMax = 60
+    /// 20 états et 5 000 couples déjà vus. Mesuré le 27 décembre 2026 : sans borne, les états répétés avaient fait un relevé de 1,9 Mo
+    /// réécrit toutes les 5 s (8,6 Go en 16 h, signalé par macOS), et chaque compilation ajoute des chemins qu'on ne reverra jamais.
+    static let étatsMax = 20, vusMax = 5_000
+    /// Vrai quand un état ou une ligne attend d'être écrit ; les comptes seuls attendent la passe des 30 s.
+    private var àÉcrire = true
+    func prendsÀÉcrire() -> Bool { verrou.lock(); defer { àÉcrire = false; verrou.unlock() }; return àÉcrire }
 
     func compte(_ type: String) {
         verrou.lock(); comptes[type, default: 0] += 1; verrou.unlock()
@@ -40,6 +46,7 @@ final class Relevé: @unchecked Sendable {
         let horodatée = "\(Relevé.heure.string(from: Date()))  \(ligne)"
         verrou.lock()
         lignes.append(horodatée)
+        àÉcrire = true
         if lignes.count > Self.lignesMax { lignes.removeFirst(lignes.count - Self.lignesMax) }
         verrou.unlock()
         journal.log("\(horodatée, privacy: .public)")
@@ -49,6 +56,7 @@ final class Relevé: @unchecked Sendable {
     /// qu'une fois, les suivants ne font que compter.
     func premièreFois(_ clé: String) -> Bool {
         verrou.lock(); defer { verrou.unlock() }
+        if vus.count >= Self.vusMax { vus.removeAll() }
         return vus.insert(clé).inserted
     }
 
@@ -68,6 +76,8 @@ final class Relevé: @unchecked Sendable {
             dernierÉtat = texte
             répétitions = 1
             états.append("\(heure)  \(texte)")
+            if états.count > Self.étatsMax { états.removeFirst(états.count - Self.étatsMax) }
+            àÉcrire = true
         }
         verrou.unlock()
         journal.log("\(texte, privacy: .public)")
@@ -288,16 +298,18 @@ let file = DispatchQueue(label: "com.emm.Vigyl.Veille.relevé", qos: .utility)
 relevé.état("extension démarrée")
 var prêts = démarreLesClients()
 
+/// Toutes les 5 s : écrit le relevé s'il a changé, ou une passe sur six pour les comptes ; et retente les clients refusés, toutes les
+/// 10 s pendant 10 minutes (le temps de donner l'Accès complet au disque), puis toutes les 5 minutes.
 var passe = 0
 let minuterie = DispatchSource.makeTimerSource(queue: file)
 minuterie.schedule(deadline: .now(), repeating: 5)
 minuterie.setEventHandler {
     passe += 1
     // Les clients se créent toujours sur la file principale : `prêts` n'est lu et écrit que là.
-    if passe % 2 == 0 {
+    if passe % (passe < 120 ? 2 : 60) == 0 {
         DispatchQueue.main.async { if !prêts { prêts = démarreLesClients() } }
     }
-    écritLeRelevé()
+    if relevé.prendsÀÉcrire() || passe % 6 == 0 { écritLeRelevé() }
 }
 minuterie.resume()
 

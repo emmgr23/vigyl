@@ -20,6 +20,11 @@ struct VueNarc: View {
         Group {
             if estConfiguré { vueActivité } else { vueActivation }
         }
+        // Sur toute la page : un rechargement demandé depuis la liste laissait « En attente de macOS » à jamais si le filtre
+        // s'éteignait ensuite.
+        .onChange(of: vigie.étapeNarc) { _, é in
+            switch é { case .activée, .filtreConfiguré, .échec: enCours = false; default: break }
+        }
         .task(id: recherche) {
             // Effacer s'applique tout de suite : vider le champ doit rendre la liste sans attendre.
             if !recherche.isEmpty {
@@ -100,7 +105,7 @@ struct VueNarc: View {
                 List {
                     if !bloqués.isEmpty {
                         Section {
-                            ForEach(bloqués) { groupe in ligne(groupe) }
+                            ForEach(bloqués) { groupe in ligne(groupe).alignmentGuide(.listRowSeparatorLeading) { _ in 0 } }
                         } header: {
                             EnTêteDeSection(
                                 titre: bloqués.count == 1 ? String(localized: "Bloquée par toi", comment: "Texte de Vigyl") : String(localized: "Bloquées par toi", comment: "Texte de Vigyl"),
@@ -108,7 +113,8 @@ struct VueNarc: View {
                         }
                     }
                     Section {
-                        ForEach(libres) { groupe in ligne(groupe) }
+                        // Le trait part du bord : sans ce repère, la liste l'aligne sur le premier texte de droite.
+                        ForEach(libres) { groupe in ligne(groupe).alignmentGuide(.listRowSeparatorLeading) { _ in 0 } }
                     } header: {
                         // Pas d'en tête quand rien n'est bloqué : une liste qui n'a qu'une section
                         // n'a pas besoin qu'on lui dise qu'elle est la seule.
@@ -123,12 +129,12 @@ struct VueNarc: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 bandeauVersion
-                enTête(applications: tous.count)
+                enTête(applications: tous.count { !$0.membres.isEmpty })
                 légendeDesColonnes
                 Divider()
             }
             // Fond opaque : ce sont des données, et sans lui la liste se verrait à travers.
-            .background(.background)
+            .background(Thème.fenêtre)
         }
         .scrollEdgeEffectStyle(.hard, for: .top)
         .safeAreaBar(edge: .top, spacing: 0) { ActionsDeRubrique {
@@ -266,7 +272,7 @@ struct VueNarc: View {
             Text("débit")
                 .frame(width: 150, alignment: .trailing)
                 .explicable(.colonneNarc(champ: .débit))
-            Text("connexions \u{2191} sortantes \u{2193} entrantes")
+            Text("↑ émises ↓ reçues")
                 .frame(width: 150, alignment: .trailing)
                 .explicable(.colonneNarc(champ: .connexions))
             Text("dernier flux")
@@ -287,7 +293,11 @@ struct VueNarc: View {
     /// Les émetteurs rangés sous l'application qui les englobe, table tenue par la Vigie à
     /// partir des lignes d'appartenance de l'extension.
     private var tousLesGroupes: [GroupeÉmetteurs] {
-        vigie.agrégatFlux.groupesTriés(appartenance: vigie.englobantePar)
+        let l = vigie.agrégatFlux.groupesTriés(appartenance: vigie.englobantePar)
+        // UNE APP BLOQUÉE QUI SE TAIT A QUAND MÊME SA LIGNE. L'en-tête disait « 2 apps bloquées » au dessus d'une seule : l'autre
+        // n'avait pas parlé de la journée, donc rien à l'écran ne permettait de la débloquer.
+        let là = Set(l.flatMap { [$0.identifiant] + $0.membres.map(\.identifiant) })
+        return l + vigie.règlesNarc.applicationsBloquées.subtracting(là).sorted().map { GroupeÉmetteurs(identifiant: $0, membres: []) }
     }
 
     private func groupesFiltrés(_ groupes: [GroupeÉmetteurs]) -> [GroupeÉmetteurs] {
@@ -311,59 +321,60 @@ struct VueNarc: View {
         }
     }
 
-    // MARK: Le visage d'activation, inchangé dans son fond
+    // MARK: Le premier lancement
+
+    /// L'extension est là, il ne manque que le filtre : la première étape est faite.
+    private var extensionPrête: Bool { vigie.étapeNarc == .activée || vigie.versionsNarc.installée != nil }
 
     private var vueActivation: some View {
-        List {
-            Section {
-                LigneChiffreNarc(clé: String(localized: "État", comment: "Libelle d'un fait mesure"), valeur: vigie.étapeNarc.texte)
-                LigneChiffreNarc(clé: String(localized: "Identifiant de l'extension", comment: "Libelle d'un fait mesure"), valeur: Narc.identifiant)
-                LienFichier(chemin: Bundle.main.bundlePath, police: .callout, couleur: .secondary)
-                if !Narc.dansApplications {
-                    Label(String(localized: "Une extension système ne se charge que depuis /Applications. M7 l'a mesuré : ", comment: "Texte de Vigyl")
-                          + String(localized: "le mode développeur de macOS est bloqué par SIP, et tu as décidé de ne pas désactiver SIP. ", comment: "Texte de Vigyl")
-                          + String(localized: "Lance Outils/notariser-et-installer.sh, puis ouvre Vigyl depuis /Applications.", comment: "Texte de Vigyl"),
-                          systemImage: "exclamationmark.triangle")
-                        .font(.callout).foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Réseau").font(.system(size: 30, weight: .semibold))
+                    Text("Vois quelles apps parlent à internet, et coupe celles que tu veux.").font(.system(size: 15)).foregroundStyle(Thème.texteSecondaire)
                 }
-            } header: {
-                Text("L'extension")
-            } footer: {
-                Text("L'extension réseau est une partie de Vigyl, pas un outil à installer. macOS la traite comme une extension système : il faut ton autorisation une fois, dans les Réglages Système, et c'est macOS qui te la demande, jamais Vigyl.")
-                    .font(.caption).foregroundStyle(.secondary)
+                CarteDuDossierApplications()
+                VStack(spacing: 0) {
+                    étape(1, faite: extensionPrête, String(localized: "Charger l'extension de Vigyl", comment: "Réseau, première étape"),
+                          String(localized: "macOS te demande de l'autoriser dans Réglages Système, Général, Éléments de connexion et extensions.", comment: "Réseau, première étape")) {
+                        Button(enCours ? String(localized: "En attente de macOS", comment: "Réseau, bouton") : String(localized: "Charger", comment: "Réseau, bouton")) { enCours = true; vigie.activeNarc() }
+                            .buttonStyle(.plein).disabled(!Narc.dansApplications || enCours)
+                    }
+                    Rectangle().fill(Thème.liseré).frame(height: 1).padding(.leading, 56)
+                    étape(2, faite: false, String(localized: "Allumer le filtre", comment: "Réseau, seconde étape"),
+                          String(localized: "macOS te demande si Vigyl peut filtrer le réseau. Vigyl regarde, et ne coupe que les apps que tu bloques.", comment: "Réseau, seconde étape")) {
+                        Button(String(localized: "Allumer", comment: "Réseau, bouton")) { Task { await vigie.configureNarc() } }
+                            .buttonStyle(.plein).disabled(!Narc.dansApplications || !extensionPrête)
+                    }
+                }
+                .surfaceDeCarte()
+                if case .échec(let raison) = vigie.étapeNarc {
+                    Label { Text(verbatim: raison).textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.triangle") }
+                        .font(.system(size: 12.5)).foregroundStyle(Thème.orange).fixedSize(horizontal: false, vertical: true)
+                }
             }
-
-            Section {
-                Button {
-                    enCours = true
-                    vigie.activeNarc()
-                } label: {
-                    Label("1. Charger l'extension", systemImage: "arrow.down.app")
-                }
-                .buttonStyle(.glassProminent)
-                .disabled(!Narc.dansApplications || enCours)
-
-                Button {
-                    Task { await vigie.configureNarc() }
-                } label: {
-                    Label("2. Allumer le filtre", systemImage: "power")
-                }
-                .buttonStyle(.glass)
-                .disabled(!Narc.dansApplications)
-
-                if enCours {
-                    Text("Si rien ne bouge, macOS attend peut être ton approbation dans Réglages Système, Général, Éléments de connexion et extensions.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } header: {
-                Text("Tes gestes, dans cet ordre")
-            } footer: {
-                Text("Deux gestes séparés, volontairement. Le premier demande à macOS de charger l'extension. Le second allume le filtre et ouvre une boîte système qui parle de filtrer le contenu réseau. Les enchaîner ferait gagner un clic et perdre une mesure : si ça rate, on ne saurait pas lequel des deux a raté.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            .frame(maxWidth: 860, alignment: .leading)
+            .padding(.horizontal, 24).padding(.vertical, 24)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+    }
+
+    private func étape<G: View>(_ n: Int, faite: Bool, _ titre: String, _ texte: String, @ViewBuilder _ geste: () -> G) -> some View {
+        HStack(alignment: .center, spacing: 14) {
+            ZStack {
+                Circle().fill(faite ? Thème.vert.opacity(0.18) : Thème.bleu.opacity(0.18))
+                if faite { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Thème.vert) }
+                else { Text(verbatim: "\(n)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Thème.bleu) }
+            }
+            .frame(width: 26, height: 26)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(titre).font(.system(size: 14, weight: .semibold)).foregroundStyle(Thème.texte)
+                Text(texte).font(.system(size: 12.5)).foregroundStyle(Thème.texteSecondaire).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            if !faite { geste() }
+        }
+        .padding(16)
     }
 }
 
@@ -464,7 +475,7 @@ private struct LigneApplication: View {
                         .explicable(.applicationRéseau(identifiant: groupe.identifiantDePaquet, champ: .débit))
                     Compteurs(sortants: groupe.sortants, entrants: groupe.entrants)
                         .explicable(.applicationRéseau(identifiant: groupe.identifiantDePaquet, champ: .connexions))
-                    Text(Relatif.dernierVu(groupe.dernierVu, depuis: maintenant))
+                    Text(groupe.membres.isEmpty ? String(localized: "pas aujourd'hui", comment: "Réseau, une app bloquée qui n'a rien tenté depuis minuit") : Relatif.dernierVu(groupe.dernierVu, depuis: maintenant))
                         .font(.caption).foregroundStyle(.secondary)
                         .frame(width: 70, alignment: .trailing)
                         .explicable(.applicationRéseau(identifiant: groupe.identifiantDePaquet, champ: .dernierVu))
@@ -884,6 +895,9 @@ enum NomApplication {
         } else if identifiant.hasPrefix("com.apple.") {
             // Un démon d'Apple : le dernier segment est plus lisible que l'identifiant entier.
             nom = identifiant.split(separator: ".").last.map(String.init) ?? identifiant
+        } else if let m = identifiant.firstMatch(of: /^(.+)-[0-9a-f]{32,}$/) {
+            // Un programme signé sur place porte son nom puis une empreinte : « veldrad-55554944f8c4… » se lit « veldrad ».
+            nom = String(m.1)
         }
         noms[identifiant] = nom
         return nom
@@ -934,7 +948,7 @@ private struct ProgrammesSansNom: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text("Ces programmes n'ont pas d'identifiant de paquet : macOS ne leur en donne pas, donc aucune règle ne peut les viser. Vigyl les nomme, elle ne peut pas les couper.")
+            Text("Ces programmes n'ont pas d'identifiant de paquet : macOS ne leur en donne pas, donc aucune règle ne peut les viser. Vigyl les nomme, il ne peut pas les couper.")
                 .font(.caption2).foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -976,19 +990,6 @@ private struct PastillePremièreFois: View {
             .foregroundStyle(Color.accentColor)
             .background(Color.accentColor.opacity(0.12), in: .capsule)
             .explicable(.élémentInterface(clé: "narc.premièreparole"))
-    }
-}
-
-private struct LigneChiffreNarc: View {
-    let clé: String
-    let valeur: String
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(clé).font(.callout)
-            Spacer()
-            Text(valeur).font(.callout).foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing).textSelection(.enabled)
-        }
     }
 }
 

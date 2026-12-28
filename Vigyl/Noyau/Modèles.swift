@@ -10,7 +10,7 @@ import Foundation
 /// Les cinq capteurs, plus Vigyl elle même pour ses battements et transitions.
 /// La numérotation est celle du document d'architecture, unique et définitive.
 nonisolated enum CapteurID: String, Codable, Sendable, CaseIterable, Identifiable {
-    case intention = "1"            // presse papiers, inactivité, lignée, fenêtres
+    case intention = "1"            // presse-papiers, inactivité, lignée, fenêtres
     case surfaceExécution = "2"     // fichiers exécutés automatiquement par un outil
     case posture = "3"              // SIP, FileVault, Gatekeeper, pare feu, XProtect
     case persistance = "4"          // Shield
@@ -103,7 +103,6 @@ nonisolated enum ÉtatCapteur: Codable, Sendable, Equatable {
     case aveugle(raison: RaisonAveugle)
     case arrêté(depuis: Date)
 
-    var estActif: Bool { if case .actif = self { true } else { false } }
 }
 
 /// Les trois niveaux de signalement. Un seul interrompt (D6, D17).
@@ -133,6 +132,17 @@ nonisolated enum Sujet: Codable, Sendable, Equatable {
     /// Un fichier passé aux bases antivirus (19 octobre 2026), par son empreinte : c'est elle que
     /// l'historique garde, et le chemin sert au Finder tant que le fichier existe.
     case vérificationAntivirus(empreinte: String, chemin: String)
+
+    var clé: String {
+        switch self {
+        case .vigyl: "vigyl"
+        case .contrôle(let n): "contrôle(nom: \(n.debugDescription))"
+        case .fichier(let c): "fichier(chemin: \(c.debugDescription))"
+        case .processus(let p, let c): "processus(pid: \(p), chemin: \(c.debugDescription))"
+        case .application(let i): "application(identifiant: \(i.debugDescription))"
+        case .vérificationAntivirus(let e, let c): "vérificationAntivirus(empreinte: \(e.debugDescription), chemin: \(c.debugDescription))"
+        }
+    }
 
     var texte: String {
         switch self {

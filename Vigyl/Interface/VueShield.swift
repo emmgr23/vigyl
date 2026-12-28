@@ -33,7 +33,9 @@ struct VueShield: View {
                     let éléments = vigie.élémentsShield.filter { $0.emplacement == emplacement }.sorted { $0.nom.localizedCaseInsensitiveCompare($1.nom) == .orderedAscending }
                     Section {
                         if éléments.isEmpty {
-                            Text("Rien").font(.callout).foregroundStyle(.tertiary)
+                            // Une source que Vigyl n'a pas lue n'est pas une source vide (D5).
+                            Text(nonLue(emplacement) ? String(localized: "Pas lu par Vigyl", comment: "Démarrage, source non lue") : String(localized: "Rien", comment: "Démarrage, source lue et vide"))
+                                .font(.callout).foregroundStyle(.tertiary)
                         } else {
                             ForEach(éléments) { e in
                                 LigneÉlément(élément: e, ligneDeBase: vigie.ligneDeBaseShield, maintenant: maintenant)
@@ -44,7 +46,7 @@ struct VueShield: View {
                         HStack {
                             Text(emplacement.nom)
                             Spacer()
-                            Text("\(éléments.count)").foregroundStyle(.secondary).monospacedDigit()
+                            Text(verbatim: éléments.isEmpty && nonLue(emplacement) ? "…" : "\(éléments.count)").foregroundStyle(.secondary).monospacedDigit()
                         }
                     } footer: {
                         HStack(spacing: 10) {
@@ -52,7 +54,7 @@ struct VueShield: View {
                             if emplacement == .cron, let s = vigie.dernièreSauvegardeCron {
                                 Spacer()
                                 Button("Remettre la crontab d'avant") { Task { await vigie.remetLaCrontab() } }
-                                    .buttonStyle(.glass).controlSize(.small)
+                                    .buttonStyle(.neutrePetit)
                                     .help(String(localized: "Sauvegarde : \(s.lastPathComponent)", comment: "Texte de Vigyl"))
                             }
                         }
@@ -72,8 +74,7 @@ struct VueShield: View {
                                 }
                                 Spacer()
                                 Button("Restaurer") { Task { await vigie.restaure(q) } }
-                                    .buttonStyle(.glass)
-                                    .controlSize(.small)
+                                    .buttonStyle(.neutrePetit)
                             }
                             .padding(.vertical, 4)
                         }
@@ -118,6 +119,10 @@ struct VueShield: View {
         }
     }
 
+    private func nonLue(_ e: EmplacementPersistance) -> Bool {
+        e == .élémentsOuvertureDétaillés && !vigie.élémentsDétaillésLus || vigie.démarragesAveugles.contains(e)
+    }
+
     private func sousTitre(_ maintenant: Date) -> String {
         let base = vigie.ligneDeBaseShield.map { String(localized: "ligne de base \(Relatif.texte($0, depuis: maintenant))", comment: "Texte de Vigyl") } ?? String(localized: "pas de ligne de base", comment: "Texte de Vigyl")
         return String(localized: "\(vigie.élémentsShield.count) éléments", comment: "Accordé au pluriel par le catalogue") + ", " + base
@@ -151,12 +156,12 @@ private struct LigneNouveauté: View {
                         Button("Afficher dans le Finder") {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: changement.élément.id)])
                         }
-                        .buttonStyle(.glass).controlSize(.small)
+                        .buttonStyle(.neutrePetit)
                         .disabled(!changement.élément.id.hasPrefix("/"))
                     }
                     ActionsCronEtProfil(élément: changement.élément, différence: $différence)
                     Button("C'est moi") { vigie.reconnaît(changement) }
-                        .buttonStyle(.glass).controlSize(.small)
+                        .buttonStyle(.neutrePetit)
                 }
             }
             if let différence { VueDifférence(texte: différence).padding(.leading, 28) }
@@ -187,7 +192,7 @@ private struct LigneÉlément: View {
                 Spacer()
                 if élément.emplacement.peutNeutraliser {
                     Button("Désactiver") { Task { await vigie.neutralise(élément) } }
-                        .buttonStyle(.glass).controlSize(.small)
+                        .buttonStyle(.neutrePetit)
                 }
                 ActionsCronEtProfil(élément: élément, différence: $différence)
                 Button {
@@ -343,7 +348,7 @@ private struct FeuilleDeRevue: View {
         guard vigie.revueShieldJouée else { return String(localized: "Lecture en cours…", comment: "Texte de Vigyl") }
         let horsApple = vigie.revueShield.filter { !$0.estDApple }.count
         return String(localized: "\(vigie.revueShield.count) éléments à regarder", comment: "Accordé au pluriel par le catalogue") + String(localized: ", dont \(horsApple) hors Apple. ", comment: "Texte de Vigyl")
-            + String(localized: "Vigyl ne juge pas, elle montre.", comment: "Texte de Vigyl")
+            + String(localized: "Vigyl ne juge pas, il montre.", comment: "Texte de Vigyl")
     }
 }
 
@@ -358,7 +363,7 @@ private struct ActionsCronEtProfil: View {
         switch élément.emplacement {
         case .cron:
             Button("Retirer") { confirmation = true }
-                .buttonStyle(.glass).controlSize(.small)
+                .buttonStyle(.neutrePetit)
                 .confirmationDialog(String(localized: "Retirer cette ligne de ta crontab ?", comment: "Texte de Vigyl"), isPresented: $confirmation) {
                     Button("Retirer la ligne", role: .destructive) { Task { await vigie.retireLigneCron(élément) } }
                 } message: {
@@ -370,11 +375,11 @@ private struct ActionsCronEtProfil: View {
                 Task {
                     let d = await vigie.différenceDuProfil(élément.id)
                     withAnimation(.snappy) {
-                        différence = d ?? String(localized: "Aucun changement retenu : Vigyl garde une copie de ce profil depuis le 30 septembre 2026, et la différence n'apparaît qu'au premier changement après.", comment: "Texte de Vigyl")
+                        différence = d ?? String(localized: "Aucun changement retenu : Vigyl garde une copie de ce profil, et la différence n'apparaît qu'au premier changement après.", comment: "Texte de Vigyl")
                     }
                 }
             }
-            .buttonStyle(.glass).controlSize(.small)
+            .buttonStyle(.neutrePetit)
         default:
             EmptyView()
         }

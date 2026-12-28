@@ -33,7 +33,7 @@ nonisolated enum DossierIncident {
 
     /// Les noms des produits d'accès à distance, en minuscules. Une liste de noms, pas une heuristique :
     /// elle se relit, elle se complète, et elle ne prétend jamais être exhaustive.
-    static let motsAccèsDistant = ["teamviewer", "anydesk", "chromoting", String(localized: "chrome remote", comment: "Texte de Vigyl"), "nomachine",
+    static let motsAccèsDistant = ["teamviewer", "anydesk", "chromoting", "chrome remote", "nomachine",
                                    "vnc", "screenconnect", "logmein", "realvnc", "splashtop",
                                    "remoting_me2me", "sshd", "rustdesk", "parsec"]
 
@@ -47,8 +47,11 @@ nonisolated enum DossierIncident {
     /// Un champ TSV ne peut contenir ni tabulation ni retour à la ligne, sinon il décale toutes les
     /// colonnes de la ligne. Payé le 7 septembre 2026 : un `.git/config` contenait une tabulation
     /// littérale, et sa ligne dans surface.tsv avait six colonnes au lieu de cinq.
+    ///
+    /// ET AUCUN SECRET : une ligne de commande, une tâche cron ou un serveur MCP peuvent porter une clé dans leurs
+    /// arguments, et le résumé promet qu'il n'y en a pas (audit du 27 décembre 2026).
     private static func champ(_ t: String) -> String {
-        t.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ¶ ")
+        LecturePièceJointe.masqueUneCommande(t).replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ¶ ")
     }
 
     /// Écrit le dossier. Chaque partie est indépendante : si l'une échoue, elle laisse un avertissement
@@ -157,7 +160,7 @@ nonisolated enum DossierIncident {
                 accèsDistant.isEmpty ? nil : String(localized: "**Accès à distance installés.** ", comment: "Texte de Vigyl") + String(localized: "\(accèsDistant.count) éléments capables d'ouvrir cette machine à quelqu'un d'autre, ce qui tourne en premier :\n", comment: "Accordé au pluriel par le catalogue") + accèsDistant.map { String(localized: "- \(lien($0.nom, $0.id)) dans \($0.emplacement.nom) : \(CodeDonnée.affiché($0.détail))", comment: "Ligne du dossier d'incident") + ($0.nom.lowercased().contains("uninstall") ? String(localized: "  *(le nom dit désinstalleur)*", comment: "Ligne du dossier d'incident") : "") }.joined(separator: "\n"),
                 illisibles.isEmpty ? nil : String(localized: "**Angles morts de Vigyl.** ", comment: "Texte de Vigyl") + String(localized: "\(illisibles.count) éléments dont Vigyl n'a PAS su lire ce qu'ils lancent. Ce n'est pas un verdict sur eux, c'est un aveu sur Vigyl :\n", comment: "Accordé au pluriel par le catalogue") + illisibles.map { "- \(lien($0.nom, $0.id)) : \($0.id)" }.joined(separator: "\n"),
                 exécutablesNonSignés.isEmpty ? nil : String(localized: "**Entrés du réseau, exécutables, sans signature valide.** ", comment: "Texte de Vigyl") + String(localized: "\(exécutablesNonSignés.count) fichiers :\n", comment: "Accordé au pluriel par le catalogue") + exécutablesNonSignés.prefix(20).map { "- \(lien($0.nom, $0.chemin)) (\($0.nature.texte), \(Octets.lisible($0.taille))), téléchargé par \($0.téléchargéPar ?? String(localized: "source inconnue")) : \($0.signature.map(CodeDonnée.affiché) ?? String(localized: "signature jamais lue"))" }.joined(separator: "\n"),
-                récents.isEmpty ? nil : String(localized: "**Nés dans l'heure qui précède le gel.** \(récents.count) processus, les 20 plus récents :\n", comment: "Texte de Vigyl") + récents.prefix(20).map { "- pid \($0.pid), \(iso($0.naissance)) : \(lien(String($0.ligne.prefix(160)), $0.chemin))" }.joined(separator: "\n"),
+                récents.isEmpty ? nil : String(localized: "**Nés dans l'heure qui précède le gel.** \(récents.count) processus, les 20 plus récents :\n", comment: "Texte de Vigyl") + récents.prefix(20).map { "- pid \($0.pid), \(iso($0.naissance)) : \(lien(String(LecturePièceJointe.masqueUneCommande($0.ligne).prefix(160)), $0.chemin))" }.joined(separator: "\n"),
             ].compactMap { $0 }.joined(separator: "\n\n")
         }
 
@@ -186,8 +189,10 @@ nonisolated enum DossierIncident {
         Produit à la demande de l'utilisateur du Mac. Vigyl a figé la scène AVANT toute analyse, du plus volatil au plus
         stable : arbre des processus, instantané du disque, scellement du journal, puis inventaires.
 
-        **Ce dossier ne contient aucun secret.** Des chemins, des empreintes, des signatures, des dates,
-        des noms de processus. Jamais un contenu de fichier, jamais le presse-papiers, jamais une clé.
+        **Vigyl n'y met aucun secret.** Des chemins, des empreintes, des signatures, des dates,
+        des noms de processus et leurs commandes. Une clé écrite dans une commande est masquée quand Vigyl
+        la reconnaît : relis `processus.tsv` avant de le donner à quelqu'un. Jamais un contenu de fichier,
+        jamais le presse-papiers.
 
         ## La scène est gelée
 

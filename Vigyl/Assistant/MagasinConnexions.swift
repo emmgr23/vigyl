@@ -34,13 +34,26 @@ final class MagasinConnexions {
     func relis() {
         do {
             connexions = try FichierConnexions.lis(depuis: fichierConnexions).connexions
-            let u = try FichierUsage.lis(depuis: fichierUsage).usages
-            usages = Dictionary(uniqueKeysWithValues: u.map { ($0.connexion, $0) })
             erreur = nil
         } catch {
-            // On garde ce qu'on a en mémoire et on n'écrit RIEN par dessus le fichier illisible.
-            erreur = String(describing: error)
+            erreur = metsDeCôté(fichierConnexions, error)
         }
+        do {
+            // La dernière gagne : deux lignes pour une même connexion faisaient planter l'app au lancement.
+            usages = Dictionary(try FichierUsage.lis(depuis: fichierUsage).usages.map { ($0.connexion, $0) }, uniquingKeysWith: { _, b in b })
+        } catch {
+            erreur = metsDeCôté(fichierUsage, error)
+        }
+    }
+
+    /// UN FICHIER ILLISIBLE EST MIS DE CÔTÉ, sous un autre nom, dans le même dossier. L'écran disait « rien n'a été écrit par
+    /// dessus », et le premier geste suivant écrivait par dessus (audit du 27 décembre 2026).
+    private func metsDeCôté(_ f: URL, _ e: Error) -> String {
+        let nom = f.deletingPathExtension().lastPathComponent + "-illisible-\(Int(horloge.maintenant().timeIntervalSince1970)).json"
+        do {
+            try FileManager.default.moveItem(at: f, to: f.deletingLastPathComponent().appendingPathComponent(nom))
+            return e.localizedDescription + " " + String(localized: "Le fichier est gardé sous le nom \(nom).", comment: "Connexions, fichier illisible mis de côté")
+        } catch { return e.localizedDescription }
     }
 
     private func écrisConnexions() {
@@ -58,8 +71,9 @@ final class MagasinConnexions {
     /// Enregistre une connexion neuve, avec sa clé s'il y en a une. La clé ne passe que par le
     /// trousseau : elle n'est ni gardée en mémoire ici, ni écrite dans le JSON.
     func ajoute(_ c: ConnexionIA, clé: String) throws {
-        connexions.append(c)
+        // Le trousseau d'abord : s'il refuse, aucune connexion sans clé ne reste dans la liste.
         if c.besoinDeClé { try TrousseauIA.enregistre(clé, pour: c.id) }
+        connexions.append(c)
         usages[c.id] = UsageConnexion(connexion: c.id, depuis: horloge.maintenant())
         écrisConnexions()
         écrisUsage()
@@ -69,8 +83,8 @@ final class MagasinConnexions {
 
     func modifie(_ c: ConnexionIA, clé: String?) throws {
         guard let i = connexions.firstIndex(where: { $0.id == c.id }) else { return }
-        connexions[i] = c
         if let clé, c.besoinDeClé { try TrousseauIA.enregistre(clé, pour: c.id) }
+        connexions[i] = c
         écrisConnexions()
         note(String(localized: "modifiée : \(c.nom), \(hôte(c)), modèle \(c.modèle.isEmpty ? String(localized: "non choisi") : c.modèle)", comment: "Texte de Vigyl")
              + (clé == nil ? String(localized: ", clé inchangée", comment: "Texte de Vigyl") : String(localized: ", clé remplacée", comment: "Texte de Vigyl")))
@@ -78,9 +92,9 @@ final class MagasinConnexions {
 
     /// Supprime la connexion ET sa clé. Rien ne reste derrière.
     func supprime(_ c: ConnexionIA) throws {
+        try TrousseauIA.supprime(c.id)
         connexions.removeAll { $0.id == c.id }
         usages[c.id] = nil
-        try TrousseauIA.supprime(c.id)
         écrisConnexions()
         écrisUsage()
         note(String(localized: "supprimée : \(c.nom). Sa clé a été retirée du trousseau.", comment: "Texte de Vigyl"))
@@ -104,7 +118,7 @@ final class MagasinConnexions {
         }
         guard connexionsActives.count < Self.connexionsActivesMaximum else {
             note(String(localized: "activation refusée : \(c.nom), deux connexions actives au maximum", comment: "Texte de Vigyl"))
-            return String(localized: "Deux connexions actives au maximum. Deux témoins ne valent deux que s'ils répondent séparément ; au delà, c'est du bruit et de la dépense.", comment: "Texte de Vigyl")
+            return String(localized: "Deux connexions actives au maximum. Deux témoins ne valent deux que s'ils répondent séparément ; au-delà, c'est du bruit et de la dépense.", comment: "Texte de Vigyl")
         }
         if connexions[i].besoinDeClé && !TrousseauIA.clePresente(pour: connexions[i].id) {
             note(String(localized: "activation refusée : \(c.nom), aucune clé dans le trousseau", comment: "Texte de Vigyl"))

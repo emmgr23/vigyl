@@ -41,7 +41,7 @@ nonisolated enum ÉtapeNarc: Sendable, Equatable {
     var texte: String {
         switch self {
         case .pasDemandé: String(localized: "Pas encore demandée", comment: "Texte affiché")
-        case .horsApplications(let chemin): String(localized: "Vigyl doit être dans /Applications, elle est dans \(chemin)", comment: "Texte affiché")
+        case .horsApplications(let chemin): String(localized: "Vigyl doit être dans /Applications, il est dans \(chemin)", comment: "Texte affiché")
         case .demandeEnvoyée: String(localized: "Demande d'activation envoyée au système", comment: "Texte affiché")
         case .remplacement(let a, let n): String(localized: "Remplacement de la version \(a) par la \(n)", comment: "Texte affiché")
         case .attenteApprobation: String(localized: "macOS attend ton approbation dans Réglages Système", comment: "Texte affiché")
@@ -52,12 +52,6 @@ nonisolated enum ÉtapeNarc: Sendable, Equatable {
         }
     }
 
-    var estBloquante: Bool {
-        switch self {
-        case .horsApplications, .échec: true
-        default: false
-        }
-    }
 }
 
 /// Le délégué que le système rappelle. `nonisolated` parce que ce n'est pas un objet
@@ -140,31 +134,56 @@ final class Narc {
         /// Version de l'extension contenue dans cette copie de Vigyl, nil si le paquet manque.
         let embarquée: String?
         var rechargementNécessaire: Bool {
-            guard let e = embarquée else { return false }
-            return installée != e
+            // Rien d'installé n'est pas « à recharger » : c'est un premier lancement, et la page Réseau dit quoi faire.
+            guard let e = embarquée, let i = installée else { return false }
+            return i != e
         }
     }
 
-    private var déléguéPropriétés: DéléguéPropriétés?
+    private static var déléguésPropriétés: [String: DéléguéPropriétés] = [:]
 
     func versions() async -> Versions {
-        let plist = Bundle.main.bundleURL
-            .appendingPathComponent("Contents/Library/SystemExtensions/\(Self.identifiant).systemextension/Contents/Info.plist")
-        let embarquée = (NSDictionary(contentsOf: plist)?["CFBundleVersion"] as? String)
+        Versions(installée: await Self.installée(Self.identifiant), embarquée: Self.embarquée(Self.identifiant))
+    }
 
-        let installée: String? = await withCheckedContinuation { suite in
+    static func embarquée(_ identifiant: String) -> String? {
+        let plist = Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Library/SystemExtensions/\(identifiant).systemextension/Contents/Info.plist")
+        return NSDictionary(contentsOf: plist)?["CFBundleVersion"] as? String
+    }
+
+    static func installée(_ identifiant: String) async -> String? {
+        await withCheckedContinuation { suite in
             let délégué = DéléguéPropriétés { propriétés in
                 // Plusieurs versions peuvent être enregistrées, les anciennes en attente de
                 // désinstallation : seule celle qui est active compte.
                 let active = propriétés.first { $0.isEnabled && !$0.isUninstalling }
                 suite.resume(returning: active?.bundleVersion)
             }
-            self.déléguéPropriétés = délégué
-            let demande = OSSystemExtensionRequest.propertiesRequest(forExtensionWithIdentifier: Self.identifiant, queue: .main)
+            déléguésPropriétés[identifiant] = délégué
+            let demande = OSSystemExtensionRequest.propertiesRequest(forExtensionWithIdentifier: identifiant, queue: .main)
             demande.delegate = délégué
             OSSystemExtensionManager.shared.submitRequest(demande)
         }
-        return Versions(installée: installée, embarquée: embarquée)
+    }
+
+    // MARK: Veille, remplacée quand elle est ancienne
+
+    static let veille = "com.emm.Vigyl.Veille"
+    private static var déléguéVeille: DéléguéNarc?
+
+    /// UNE EXTENSION ANCIENNE NE RESTE PAS EN PLACE. Mesuré le 27 décembre 2026 : Veille, installée par le banc M23 du 19 décembre, tournait
+    /// encore dans sa première version huit jours plus tard et écrivait 1,9 Mo toutes les 5 s. Son numéro n'avait jamais changé, et rien
+    /// ne le regardait. JAMAIS INSTALLÉE D'ICI : seulement remplacée, si elle est déjà là et que son numéro est plus petit.
+    static func remplaceVeilleSiAncienne(_ trace: @escaping @Sendable (String) -> Void) async {
+        guard dansApplications, let neuve = embarquée(veille), let ancienne = await installée(veille),
+              ancienne.compare(neuve, options: .numeric) == .orderedAscending else { return }
+        trace(String(localized: "extension Veille en place : version \(ancienne), remplacée par la \(neuve)", comment: "Texte de Vigyl : trace, constat ou notification"))
+        let d = DéléguéNarc { trace(String(localized: "extension Veille : \($0.texte)", comment: "Texte de Vigyl : trace, constat ou notification")) }
+        déléguéVeille = d
+        let demande = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: veille, queue: .main)
+        demande.delegate = d
+        OSSystemExtensionManager.shared.submitRequest(demande)
     }
 
     // MARK: Morceau 1, activer l'extension système
