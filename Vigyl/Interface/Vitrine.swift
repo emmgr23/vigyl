@@ -25,23 +25,6 @@ import SwiftUI
         let journal = MacFictif.journal
         JournalDuDisque.partagé.montreLeMacFictif(journal.points, journal.écritures,
                                                   états: Dictionary(uniqueKeysWithValues: journal.écritures.map { ($0.id, $0.lieu.hasSuffix("/Downloads") ? .parti : .là) }))
-        do {
-            let racineSonde = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/bin/sh")
-            p.arguments = ["-c", ###"""
-exec > sonde-essai.txt 2>&1
-export GIT_TERMINAL_PROMPT=0 LANG=en_US.UTF-8
-../Outils/publier-sur-github.sh "Update to the 1.0 build" < /dev/null
-echo "code $?"
-echo FINI
-
-"""###]
-            p.currentDirectoryURL = racineSonde.appendingPathComponent("_a_supprimer")
-            try? p.run()
-            while p.isRunning { try? await Task.sleep(for: .milliseconds(200)) }
-            exit(0)
-        }
         await capture("overview", 1280, 1130) { fenêtre(.ensemble, vigie: v) }
         // L'inspecteur de SwiftUI ne se dessine pas hors de l'écran (textes noirs, bandes blanches) : le
         // même panneau, posé à côté de la fenêtre comme l'app le pose.
