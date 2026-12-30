@@ -19,12 +19,12 @@ struct VueMénage: View {
             HStack(spacing: 12) {
                 Text(Rubrique.ménage.titre).font(.system(size: 30, weight: .semibold))
                 Spacer(minLength: 0)
-                if n.phase != .jet, n.phase != .fin { champ }
+                if n.phase != .jet, n.phase != .fin { champ.repère("menage.recherche") }
                 if n.phase == .revue {
                     Button { n.analyse { vigie.trace("ménage", $0) } } label: { Label("Refaire l'analyse", systemImage: "arrow.clockwise") }
                         .buttonStyle(.neutre)
                         .keyboardShortcut("r", modifiers: .command)
-                        .disabled(n.fouille)
+                        .disabled(n.fouille).repère("menage.analyser")
                 }
             }
             .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 4)
@@ -267,7 +267,7 @@ struct SectionDesApps: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(apps.enumerated()), id: \.element.id) { i, a in
                         if i > 0 { LiseréDeLigne(retrait: 76) }
-                        ligne(a)
+                        ligne(a).repère(i == 0 ? "menage.app" : nil)
                     }
                 }
                 .surfaceDeCarte(rayon: 12)
@@ -281,9 +281,8 @@ struct SectionDesApps: View {
             }
         }
         .task { await ménage.lisLesApps { vigie.trace("ménage", $0) } }
-        .onAppear { lisLesOuvertes() }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in lisLesOuvertes() }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in lisLesOuvertes() }
+        .onAppear { SuiviDesApps.démarre(); lisLesOuvertes() }
+        .onReceive(NotificationCenter.default.publisher(for: SuiviDesApps.changement)) { _ in lisLesOuvertes() }
     }
 
     private func lisLesOuvertes() { ouvertes = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.path }) }
@@ -410,6 +409,7 @@ struct SectionDeLaPlace: View {
                 EnTêteDePartie(symbole: "chart.bar.xaxis", couleur: Thème.bleu, titre: String(localized: "Où est ta place", comment: "Ménage, section"),
                                 compte: String(localized: "Clique un dossier pour voir ce qu'il contient", comment: "Ménage, section"),
                                 octets: liste.reduce(0) { $0 + $1.octets }, repliée: $repliée) { EmptyView() }
+                    .repère("menage.dossiers")
                 if !repliée {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(visibles.enumerated()), id: \.element.id) { i, m in

@@ -170,6 +170,26 @@ extension WidgetDeBarre {
     var aUneCourbe: Bool { [.processeur, .gpu, .mémoire, .chaleur, .énergie].contains(self) }
     /// Le disque et le réseau ont deux lignes, « U » et « F », « ↑ » et « ↓ » : sans elles, on ne sait plus laquelle est laquelle.
     var étiquetteSeCache: Bool { self != .disque && self != .réseau }
+    /// Ceux qui ont une icône, et peuvent porter un mot à la place.
+    var aUneIcône: Bool { étiquetteSeCache && ![.processeur, .gpu, .mémoire].contains(self) }
+    /// Le mot au-dessus de la valeur. Celui des accessoires dépend de l'appareil montré (`Accessoire.sigle`).
+    var sigle: String {
+        switch self {
+        case .processeur: "CPU"
+        case .gpu: "GPU"
+        case .mémoire: "MEM"
+        case .chaleur: String(localized: "TEMP", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .ventilateurs: String(localized: "VENTIL", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .énergie: String(localized: "WATTS", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .batterie: String(localized: "BATTERIE", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .uptime: String(localized: "ALLUMÉ", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .micro: String(localized: "MICRO", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .coupés: String(localized: "COUPÉS", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .premièresParoles: String(localized: "NOUVEAU", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .portefeuilles: String(localized: "CRYPTO", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .accessoires, .disque, .réseau: ""
+        }
+    }
     var seuils: String? {
         switch self {
         case .processeur, .gpu: String(localized: "orange à 80 %, rouge à 95 %, pendant quelques secondes", comment: "Widget, seuils de l'alerte de couleur")
@@ -353,6 +373,9 @@ extension WidgetDeBarre {
 
     func forme(_ w: WidgetDeBarre) -> FormeDeWidget { w.aUneCourbe ? réglages["\(w.rawValue).forme"].flatMap(FormeDeWidget.init) ?? .chiffre : .chiffre }
     func sansÉtiquette(_ w: WidgetDeBarre) -> Bool { w.étiquetteSeCache && réglages["\(w.rawValue).étiquette"] == "non" }
+    func enTexte(_ w: WidgetDeBarre) -> Bool { w.aUneIcône && (réglages["\(w.rawValue).style"] ?? (w == .accessoires ? "texte" : "icône")) == "texte" }
+    func écris(_ texte: Bool, pour w: WidgetDeBarre) { règle(w, "style", texte ? "texte" : "icône") }
+    func parties(_ w: WidgetDeBarre) -> [String] { enTexte(w) ? WidgetDeBarre.processeur.parties : w.parties }
     func alerte(_ w: WidgetDeBarre) -> Bool { w.seuils != nil && réglages["\(w.rawValue).alerte"] == "oui" }
     var sonde: SondeDeWidget { réglages["chaleur.sonde"].flatMap(SondeDeWidget.init) ?? .processeur }
 
@@ -1017,7 +1040,7 @@ extension WidgetDeBarre {
 
     func dessine(_ membres: [WidgetDeBarre], écart: CGFloat, widgets: Widgets, vigie: Vigie) {
         if élément == nil { crée(widgets: widgets, vigie: vigie) }
-        let alerte = vigie.nombreDAlertesGraves > 0
+        let alerte = vigie.nombreDAlertesGraves > 0 || GuideDeVigyl.partagé.œilClignote
         let nouveau: Signal = alerte ? .alerte : (MiseÀJour.partagé.disponible ? .miseÀJour : .calme)
         // Une couleur serait repeinte sur une image modèle : pendant une alerte ou une mise à jour, l'image garde les siennes.
         let modèle = nouveau == .calme && !membres.contains(where: widgets.estColoré)

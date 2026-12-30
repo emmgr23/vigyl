@@ -41,9 +41,7 @@ import SwiftUI
         await capture("security", 1280, 860) { fenêtre(.shield, vigie: v) }
         await capture("alerts", 1280, 860) { fenêtre(.historique, vigie: v) }
         await capture("crypto", 1280, 860) { fenêtre(.crypto, vigie: MacFictif.vigie(portefeuilleDouteux: true)) }
-        await capture("settings", 900, 2_700) { VueRéglages().environment(v).environment(MacFictif.assistant(ouvert: false)) }
-        await capture("apps", 1100, 900) { ScrollView { GrilleDesApps().padding(24) }.background(Thème.fenêtre) }
-        await capture("apps-clair", 1100, 900, sombre: false) { ScrollView { GrilleDesApps().padding(24) }.background(Thème.fenêtre) }
+        await capture("settings", 1280, 860) { fenêtre(.réglages, vigie: v) }
         await capture("performance", 1280, 860) { fenêtre(.performance, vigie: v) }
         await capture("defenses", 1280, 860) { fenêtre(.posture, vigie: v) }
         await capture("widgets", 1240, 580, nue: true) { bureau(v, w) }

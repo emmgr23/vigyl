@@ -157,10 +157,22 @@ struct VueNettoyage: View {
                     .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
+                .repère(Self.repère(p))
                 .accessibilityAddTraits(choisi ? .isSelected : [])
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    /// Le nom de l'onglet pour le guide. Le résumé et les cochés n'ont pas d'article à eux.
+    private static func repère(_ p: Nettoyage.Partie) -> String? {
+        switch p {
+        case .apps: "menage.onglet.apps"
+        case .développement: "menage.onglet.dev"
+        case .restes: "menage.onglet.restes"
+        case .fichiers: "menage.onglet.fichiers"
+        case .place: "menage.onglet.place"
+        case .ensemble, .cochés: nil
+        }
     }
     private func titre(_ p: Nettoyage.Partie) -> String {
         switch p {
@@ -258,7 +270,7 @@ struct VueNettoyage: View {
                         .font(.system(size: 12)).foregroundStyle(Thème.texteTertiaire).padding(.top, 2)
                 }
                 Spacer(minLength: 8)
-                Button("Analyser") { n.analyse { vigie.trace("ménage", $0) } }.buttonStyle(.plein).fixedSize()
+                Button("Analyser") { n.analyse { vigie.trace("ménage", $0) } }.buttonStyle(.plein).fixedSize().repère("menage.analyser")
             }
             .padding(18).surfaceDeCarte()
         }
@@ -481,6 +493,7 @@ struct VueNettoyage: View {
                 .accessibilityAddTraits(choisi ? .isSelected : [])
             }
         }
+        .repère("menage.totaux")
     }
 
     private var sousTitre: String {
@@ -742,6 +755,7 @@ struct VueNettoyage: View {
                 }
                     .buttonStyle(BoutonPlein(couleur: Thème.rouge, texte: .white))
                     .disabled(choisis.isEmpty || vientDArriver)
+                    .repère("menage.corbeille")
                     .confirmationDialog(String(localized: "Mettre \(choisis.count) éléments à la corbeille ?", comment: "Nettoyage, question ; accordé au pluriel par le catalogue"), isPresented: $demande) {
                         Button(String(localized: "Tout mettre à la corbeille", comment: "Nettoyage, réponse"), role: .destructive) { n.jette { vigie.trace("ménage", $0) } }
                         Button(String(localized: "Sans les « Regarde avant »", comment: "Nettoyage, réponse")) {

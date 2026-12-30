@@ -64,10 +64,10 @@ struct VueBasesAntivirus: View {
                         Text("Chaque programme ou archive que tu télécharges est vérifié tout seul. S'il est reconnu dangereux, une notification te prévient.")
                             .font(.system(size: 15)).foregroundStyle(Thème.texteSecondaire).fixedSize(horizontal: false, vertical: true)
                     }
-                    zoneDeDépôt
+                    zoneDeDépôt.repère("analyse.depot")
                     fichiers
                     VStack(alignment: .leading, spacing: 16) {
-                        enTêteDesServices
+                        enTêteDesServices.repère("analyse.services")
                         // ClamAV retiré de Vigyl (D104) mais encore installé : on peut le désinstaller
                         // d'ici, Homebrew le retire avec sa base (environ 400 Mo).
                         if InterrogationAntivirus.cheminClamscan != nil || phaseClamAV != nil {
@@ -209,7 +209,7 @@ struct VueBasesAntivirus: View {
         return VStack(alignment: .leading, spacing: 12) {
             if !devant.isEmpty {
                 ÉtiquetteDeSection(titre: String(localized: "À confirmer", comment: "Section d'une page"), précision: String(localized: "est-ce toi qui les as téléchargés ?", comment: "Analyse virus, section À confirmer"))
-                carteDe(devant, attente: attente, signalés: signalés)
+                carteDe(devant, attente: attente, signalés: signalés).repère("analyse.liste")
             }
             HStack(spacing: 12) {
                 Picker("", selection: $montre) {
@@ -248,7 +248,7 @@ struct VueBasesAntivirus: View {
                             .frame(maxWidth: .infinity).padding(12)
                     }
                 }
-                .surfaceDeCarte()
+                .surfaceDeCarte().repère("analyse.liste")
             }
         }
     }

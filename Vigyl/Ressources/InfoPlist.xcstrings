@@ -60,6 +60,60 @@
           }
         }
       }
+    },
+    "NSDownloadsFolderUsageDescription" : {
+      "comment" : "Autorisation de macOS",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vigyl checks the programs you download. Only their fingerprint can leave your Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vigyl vérifie les programmes que tu télécharges. Seule leur empreinte peut sortir de ton Mac."
+          }
+        }
+      }
+    },
+    "NSDesktopFolderUsageDescription" : {
+      "comment" : "Autorisation de macOS",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vigyl looks at the files that arrive on the Desktop, and at what takes up space."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vigyl regarde les fichiers qui arrivent sur le Bureau, et ce qui prend de la place."
+          }
+        }
+      }
+    },
+    "NSDocumentsFolderUsageDescription" : {
+      "comment" : "Autorisation de macOS",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vigyl looks at the files that arrive in Documents, and at what takes up space."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vigyl regarde les fichiers qui arrivent dans Documents, et ce qui prend de la place."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

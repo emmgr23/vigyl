@@ -875,6 +875,17 @@ final class Vigie {
         // vérification d'intégrité (1,4 s pour 36 712 lignes) pour après, parce qu'elle ne protège
         // rien : c'est le verrou qui protège.
         tâches.append(Task { await self.ouvreEtBat() })
+        tâches.append(Task { await Bienvenue.partagé.attend(); self.démarreLeJournalDuDisque() })
+        tâches.append(Task { [weak self] in
+            let annonces = NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification)
+            for await _ in annonces {
+                guard let self else { return }
+                await self.relitLesNotifications()
+            }
+        })
+    }
+
+    private func démarreLeJournalDuDisque() {
         // LE JOURNAL DU DISQUE, dans son propre dossier : ce n'est pas un capteur de sécurité, il ne touche
         // pas au journal chaîné.
         JournalDuDisque.partagé.démarre(dossier: dossierJournal.deletingLastPathComponent().appendingPathComponent("Disque", isDirectory: true),
@@ -885,13 +896,14 @@ final class Vigie {
                           corps: noms.isEmpty ? String(localized: "Clique pour voir ce qui a pris ta place.", comment: "Notification, place du disque") : String(localized: "Le plus gros : \(noms).", comment: "Notification, place du disque"),
                           infos: ["ménage": "1"])
         })
-        tâches.append(Task { [weak self] in
-            let annonces = NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification)
-            for await _ in annonces {
-                guard let self else { return }
-                await self.relitLesNotifications()
-            }
-        })
+    }
+
+    /// Le jour où Vigyl a commencé, s'il a moins de 30 jours : « aucune alerte en 30 jours » serait faux avant. La date est celle
+    /// du dossier du journal, créé au premier lancement.
+    var surveilleDepuisMoinsDe30Jours: String? {
+        guard let d = try? dossierJournal.resourceValues(forKeys: [.creationDateKey]).creationDate,
+              horloge.maintenant().timeIntervalSince(d) < 30 * 86_400 else { return nil }
+        return d.formatted(.dateTime.day().month(.wide).locale(Langue.locale))
     }
 
     // MARK: Capteur 5, Narc
@@ -3284,7 +3296,9 @@ final class Vigie {
 
     // MARK: Notifications (niveau 3, jamais modales, D6)
 
-    private func demandeAutorisationNotifications() async {
+    /// `parTonClic` : la fenêtre de macOS ne s'ouvre que depuis un bouton (Mise en route), jamais au lancement, où personne ne sait
+    /// encore pourquoi (audit du 29 décembre 2026). Sans clic, on lit l'état et on le dit.
+    func demandeAutorisationNotifications(parTonClic: Bool = false) async {
         let centre = UNUserNotificationCenter.current()
         // L'état réel D'ABORD. Redemander une autorisation déjà refusée ne la rétablit pas et produit
         // une ligne d'échec à chaque lancement : c'est du bruit, pas un diagnostic (constaté le 7 septembre 2026).
@@ -3299,6 +3313,12 @@ final class Vigie {
             raisonNotifications = Self.refusEnregistré
             trace("notifications", String(localized: "refusées par un réglage du système (statut denied), aucune nouvelle demande ne sera faite : macOS ne rouvre pas une demande déjà tranchée", comment: "Texte de Vigyl : trace, constat ou notification"))
         case .notDetermined:
+            guard parTonClic else {
+                notificationsAutorisées = false
+                raisonNotifications = String(localized: "Pas encore demandées : le bouton est dans Réglages, Autorisations.", comment: "Texte de Vigyl : trace, constat ou notification")
+                trace("notifications", String(localized: "pas encore demandées à macOS", comment: "Texte de Vigyl : trace, constat ou notification"))
+                return
+            }
             do {
                 let accordé = try await centre.requestAuthorization(options: [.alert, .sound])
                 notificationsAutorisées = accordé
@@ -3523,6 +3543,8 @@ final class Vigie {
         // n'était plus mesurable nulle part.
         let msOuverture = Int(Date().timeIntervalSince(avantOuverture) * 1000)
         trace("journal", String(localized: "ouvert et verrou pris en \(msOuverture) ms, les capteurs démarrent maintenant", comment: "Texte de Vigyl : trace, constat ou notification"))
+        // AU PREMIER LANCEMENT, APRÈS L'ÉCRAN DES AUTORISATIONS (voir Bienvenue.swift). Ensuite, cette attente rend la main tout de suite.
+        await Bienvenue.partagé.attend()
         lanceLesCapteurs()
         do {
             try? await Task.sleep(for: Self.délaiAvantVérificationDeLaChaîne)

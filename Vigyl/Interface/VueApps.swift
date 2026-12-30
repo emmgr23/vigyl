@@ -19,8 +19,17 @@ private struct AutreApp: Identifiable {
     var boutique = "App Store"
     /// Silim n'a pas de capture sur le site : son icône en grand en tient lieu.
     var capture = true
+    func ouvre() { if let l = lien.flatMap(URL.init(string:)) { NSWorkspace.shared.open(l) } }
 
     static let enLigne: [AutreApp] = [
+        // Publiée sur GitHub le 29 décembre 2026 (Gramatix 1.0), avec un seul m dans son nom.
+        .init(id: "grammatix", nom: "Gramatix", plateformes: "Mac",
+              phrase: String(localized: "Corriger, expliquer et traduire le texte sélectionné, partout sur le Mac, d'un clic droit maintenu.", comment: "Réglages, autres apps"),
+              lien: "https://github.com/emmgr23/Gramatix", boutique: "GitHub"),
+        // Enki Audio jusqu'au 23 décembre 2026 ; publiée sous le nom Eko le 28.
+        .init(id: "eko", nom: "Eko", plateformes: "Mac",
+              phrase: String(localized: "Capter le son d'une app, le traiter, et l'envoyer vers les sorties de ton choix.", comment: "Réglages, autres apps"),
+              lien: "https://github.com/emmgr23/Eko", boutique: "GitHub"),
         .init(id: "kvm", nom: "Remote Desktop", plateformes: "iPhone, iPad, Mac",
               phrase: String(localized: "Contrôler un ordinateur à distance, par VNC ou par un boîtier KVM.", comment: "Réglages, autres apps"),
               lien: "https://apps.apple.com/app/id6825457720"),
@@ -44,95 +53,92 @@ private struct AutreApp: Identifiable {
     static let àVenir: [AutreApp] = [
         .init(id: "nemeka", nom: "Nemeka", plateformes: "Mac",
               phrase: String(localized: "Les modèles d'IA de ton choix dans une fenêtre, avec des agents et la dictée.", comment: "Réglages, autres apps")),
-        .init(id: "enki", nom: "Enki Audio", plateformes: "Mac",
-              phrase: String(localized: "Un studio audio et vidéo fait de modules à relier.", comment: "Réglages, autres apps")),
-        .init(id: "grammatix", nom: "Grammatix", plateformes: "Mac",
-              phrase: String(localized: "Corriger et traduire un texte d'un clic droit, dans toutes les apps.", comment: "Réglages, autres apps")),
     ]
 }
 
-/// Les cartes des apps, posées dans une rangée du formulaire de Réglages.
-struct GrilleDesApps: View {
-    /// 230 points : deux cartes dans la fenêtre la plus étroite (820), quatre sur une large.
-    private let colonnes = [GridItem(.adaptive(minimum: 230), spacing: 14, alignment: .top)]
+// MARK: - La colonne
+
+struct ColonneDesApps: View {
+    @Environment(\.accessibilityReduceMotion) private var sansMouvement
+    @State private var montrée = AutreApp.enLigne[0]
+    @State private var attente: Task<Void, Never>?
+    private static var tour = 0
+    /// 300 points de large au lieu de 256.
+    let ample: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            LazyVGrid(columns: colonnes, spacing: 14) {
-                ForEach(AutreApp.enLigne) { CarteDApp(app: $0) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                ÉtiquetteDeSection(titre: String(localized: "Du même développeur", comment: "Réglages, autres apps"))
+                scène
+                VStack(spacing: 2) { ForEach(AutreApp.enLigne) { ligne($0) } }
+                ÉtiquetteDeSection(titre: String(localized: "En préparation", comment: "Réglages, autres apps")).padding(.top, 8)
+                VStack(spacing: 2) { ForEach(AutreApp.àVenir) { ligne($0) } }
             }
-            VStack(alignment: .leading, spacing: 10) {
-                ÉtiquetteDeSection(titre: String(localized: "En préparation", comment: "Réglages, autres apps"))
-                LazyVGrid(columns: colonnes, spacing: 14) {
-                    ForEach(AutreApp.àVenir) { a in
-                        HStack(alignment: .top, spacing: 11) {
-                            Image("app-\(a.id)-icone").resizable().interpolation(.high).frame(width: 36, height: 36)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(verbatim: a.nom).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Thème.texte)
-                                Text(a.phrase).font(.system(size: 12)).foregroundStyle(Thème.texteSecondaire)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            }
+            .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 14)
         }
-        .padding(.vertical, 6)
+        .scrollIndicators(.never)
+        .onAppear { montrée = AutreApp.enLigne[Self.tour % AutreApp.enLigne.count]; Self.tour += 1 }
+        .onDisappear { attente?.cancel() }
     }
-}
 
-/// La capture en haut, l'icône et le nom dessous. Toute la carte ouvre la boutique.
-private struct CarteDApp: View {
-    let app: AutreApp
-    @State private var survol = false
-
-    var body: some View {
-        Button {
-            if let l = app.lien.flatMap(URL.init(string:)) { NSWorkspace.shared.open(l) }
-        } label: {
+    private var scène: some View {
+        Button { montrée.ouvre() } label: {
             VStack(alignment: .leading, spacing: 0) {
-                vignette
-                    // 16 sur 9 : le format des captures produites par le script (960 sur 540).
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .clipped()
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(spacing: 10) {
-                        Image("app-\(app.id)-icone").resizable().interpolation(.high).frame(width: 40, height: 40)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: app.nom).font(.system(size: 14, weight: .semibold)).foregroundStyle(Thème.texte)
-                            Text(verbatim: app.plateformes).font(.system(size: 11.5)).foregroundStyle(Thème.texteTertiaire)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    Text(app.phrase).font(.system(size: 12.5)).foregroundStyle(Thème.texteSecondaire)
-                        .multilineTextAlignment(.leading)
-                        // Deux lignes réservées : les cartes d'une rangée gardent la même hauteur.
-                        .lineLimit(2, reservesSpace: true)
+                // 16 sur 9 : le format des captures produites par Outils/images-des-apps.py (960 sur 540).
+                VignetteDApp(app: montrée).aspectRatio(16 / 9, contentMode: .fit).clipped()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: montrée.nom).font(.system(size: 14, weight: .semibold)).foregroundStyle(Thème.texte)
+                    // La place de la plus longue phrase, réservée : la liste ne bouge pas sous la souris quand l'app change.
+                    Text(montrée.phrase).font(.system(size: 12.5)).foregroundStyle(Thème.texteSecondaire).multilineTextAlignment(.leading).lineLimit(ample ? 2 : 3, reservesSpace: true)
                     HStack(spacing: 5) {
-                        Text(verbatim: app.boutique)
-                        Image(systemName: "arrow.up.right").font(.system(size: 9.5, weight: .bold))
+                        if montrée.lien == nil { Text("En préparation").foregroundStyle(Thème.texteTertiaire) }
+                        else { Text(verbatim: montrée.boutique); Image(systemName: "arrow.up.right").font(.system(size: 9.5, weight: .bold)) }
                     }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Thème.bleu)
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Thème.bleu)
                 }
-                .padding(13)
+                .padding(12)
             }
-            .background(Thème.carte)
-            .clipShape(.rect(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(survol ? Thème.bleu.opacity(0.55) : Thème.liseré, lineWidth: 1))
+            .id(montrée.id).transition(.opacity)
+            .surfaceDeCarte(rayon: 14).clipShape(.rect(cornerRadius: 14, style: .continuous))
             .contentShape(.rect(cornerRadius: 14))
         }
         .buttonStyle(.plain)
-        .onHover { survol = $0 }
-        .animation(.snappy(duration: 0.18), value: survol)
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isLink)
-        .accessibilityLabel(Text(verbatim: "\(app.nom), \(app.phrase) \(app.boutique)"))
+        .animation(sansMouvement ? nil : .easeOut(duration: 0.18), value: montrée.id)
+        // La ligne de l'app dit déjà la même chose à VoiceOver.
+        .accessibilityHidden(true)
     }
 
-    @ViewBuilder private var vignette: some View {
+    private func ligne(_ a: AutreApp) -> some View {
+        Button { a.ouvre() } label: {
+            HStack(spacing: 11) {
+                Image("app-\(a.id)-icone").resizable().interpolation(.high).frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: a.nom).font(.system(size: 13, weight: .semibold)).foregroundStyle(Thème.texte)
+                    Text(verbatim: a.plateformes).font(.system(size: 11.5)).foregroundStyle(Thème.texteTertiaire)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 4)
+                if a.lien != nil { Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(a.id == montrée.id ? Thème.bleu : Thème.texteTertiaire) }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
+        }
+        .buttonStyle(LigneDuSommaire(ouverte: a.id == montrée.id))
+        .onHover { dedans in
+            attente?.cancel()
+            guard dedans else { return }
+            // 120 ms : monter vers la scène traverse les autres lignes, et ne doit pas changer d'app à chacune.
+            attente = Task { try? await Task.sleep(for: .milliseconds(120)); if !Task.isCancelled { montrée = a } }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(a.lien == nil ? [] : .isLink)
+        .accessibilityLabel(Text(verbatim: "\(a.nom), \(a.phrase) \(a.lien == nil ? "" : a.boutique)"))
+    }
+}
+
+private struct VignetteDApp: View {
+    let app: AutreApp
+    var body: some View {
         if app.capture {
             Image("app-\(app.id)-vue").resizable().interpolation(.high)
         } else {
@@ -144,10 +150,7 @@ private struct CarteDApp: View {
 
 /// Qui est Vigyl, sa version, et ce qu'Apple a accordé, dit tel quel.
 struct FicheDeVigyl: View {
-    private var version: String {
-        let i = Bundle.main.infoDictionary
-        return "\(i?["CFBundleShortVersionString"] as? String ?? "?") (\(i?["CFBundleVersion"] as? String ?? "?"))"
-    }
+    private var version: String { RéglageDesMisesÀJour.version }
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {

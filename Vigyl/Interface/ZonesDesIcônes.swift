@@ -29,7 +29,7 @@ struct ZonesDesIcônes: View {
                 LiseréDeLigne(retrait: 0)
                 ligne(.jamais)
             }
-            .surfaceDeCarte(rayon: 14)
+            .surfaceDeCarte(rayon: 14).repère("barre.zones")
             commandes
             if micro.refusée {
                 Text("Cette version de macOS ne laisse plus Vigyl cacher l'icône du micro. Tes autres icônes ne changent pas.")
@@ -92,15 +92,13 @@ struct ZonesDesIcônes: View {
     private static let côté: CGFloat = 34
 
     private func dessin(_ l: Ligne) -> some View {
-        Group {
-            if let s = l.symbole { Image(systemName: s).font(.system(size: 15, weight: .medium)).foregroundStyle(l.système || micro.écoutent.isEmpty ? Thème.texteSecondaire : Thème.orange) }
-            else { Image(nsImage: IcônesDeLaBarre.image(l.chemin)).resizable().interpolation(.high).frame(width: 24, height: 24) }
-        }
-        .frame(width: Self.côté, height: Self.côté)
+        SigneDIcône(ligne: l, côté: 24, symbole: 15)
+            .foregroundStyle(l.système || micro.écoutent.isEmpty ? Thème.texteSecondaire : Thème.orange)
+            .frame(width: Self.côté, height: Self.côté)
     }
 
     private func nom(_ l: Ligne) -> String {
-        l.ouverte ? l.nom : String(localized: "\(l.nom), pas ouverte", comment: "Barre de menus, au survol ; un nom d'app")
+        l.ouverte ? l.nom : l.système ? String(localized: "\(l.nom), pas dans la barre en ce moment", comment: "Barre de menus, au survol ; une icône de macOS") : String(localized: "\(l.nom), pas ouverte", comment: "Barre de menus, au survol ; un nom d'app")
     }
 
     /// Glisser, ou cliquer : le petit menu fait la même chose, sans la souris et avec VoiceOver.
@@ -188,7 +186,10 @@ struct ZonesDesIcônes: View {
             note("mic", micro.existe
                  ? String(localized: "L'icône du micro se range comme les autres : cachée, elle est sous l'œil tant qu'une app écoute. Elle revient dans la barre si une caméra s'allume, ou quand ta souris y va. Vigyl ne touche pas au point orange de macOS.", comment: "Barre de menus, icône du micro")
                  : String(localized: "La pastille du micro reste : macOS 27.3 l'affiche tant qu'une app écoute, et ne laisse aucune app la cacher.", comment: "Barre de menus, indicateurs de macOS"))
-            if i.lignes.contains(where: \.système) {
+            if i.lignes.contains(where: { $0.id == ListeDeLaBarre.modeJeu }) {
+                note("gamecontroller", String(localized: "La fusée est à macOS : c'est son mode Jeu, là quand un jeu est ouvert. La ranger ne change rien au jeu.", comment: "Barre de menus, icône de macOS"))
+            }
+            if i.lignes.contains(where: { $0.id == ListeDeLaBarre.indicateur }) {
                 note(VueIcônesDeLaBarre.symbole, String(localized: "« Une app contrôle ce Mac » est l'avertissement de macOS. Cachée, l'icône ne te préviendra plus.", comment: "Barre de menus, indicateur de macOS")
                      + (i.contrôleurs.isEmpty ? "" : " " + String(localized: "Depuis une heure : \(i.contrôleurs.formatted(.list(type: .and))).", comment: "Barre de menus, indicateur de macOS ; des noms d'apps")))
             }

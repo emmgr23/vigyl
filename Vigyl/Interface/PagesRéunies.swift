@@ -2,7 +2,7 @@
 //  Vigyl
 //
 //  LES PAGES QUI EN RÉUNISSENT PLUSIEURS (23 décembre 2026). Sécurité tient les quatre pages qui parlent du
-//  Mac lui même ; Réglages, l'IA et le log. Chaque page garde sa rubrique : le choix de l'onglet EST la
+//  Mac lui même (Réglages réunit les siennes dans VueRéglages.swift). Chaque page garde sa rubrique : le choix de l'onglet EST la
 //  rubrique affichée, donc un lien venu de l'accueil ou d'une notification ouvre le bon onglet tout seul.
 
 import SwiftUI
@@ -18,6 +18,7 @@ struct OngletsDePage<Choix: Hashable>: View {
                 ForEach(pages, id: \.choix) { p in Text(verbatim: p.titre).tag(p.choix) }
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .repère("onglets")
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 6)
@@ -43,7 +44,7 @@ struct VueSécurité: View {
                     Text("Les réglages qui gardent ton Mac, et ce qui s'y lance sans toi.")
                         .font(.system(size: 15)).foregroundStyle(Thème.texteSecondaire)
                 }
-                HStack(spacing: 10) { ForEach(Rubrique.pagesDeSécurité) { tuile($0) } }
+                HStack(spacing: 10) { ForEach(Rubrique.pagesDeSécurité) { r in tuile(r).repère("securite." + r.rawValue) } }
             }
             .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 6)
             Group { switch choisie {
@@ -101,25 +102,5 @@ struct VueSécurité: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(ouverte ? .isSelected : [])
-    }
-}
-
-// MARK: - Réglages
-
-/// Les réglages de Vigyl, les modèles d'IA et le log : trois choses qu'on règle ou qu'on copie, pas qu'on surveille.
-struct PageDesRéglages: View {
-    @Binding var rubrique: Rubrique
-
-    var body: some View {
-        VStack(spacing: 0) {
-            let développeur = Développeur.partagé.visible
-            OngletsDePage(pages: [(.réglages, String(localized: "Général", comment: "Onglet de la page Réglages")), (.connexions, Rubrique.connexions.titre)]
-                          + (développeur ? [(.log, Rubrique.log.titre)] : []), choix: $rubrique)
-            switch rubrique {
-            case .connexions: VueConnexions()
-            case .log where développeur: VueLog()
-            default: VueRéglages()
-            }
-        }
     }
 }

@@ -235,7 +235,7 @@ struct VueMémoire: View {
             }
             if !lecture.groupes.isEmpty {
                 ParFamille(groupes: lecture.groupes)
-                liste
+                liste.repère("memoire.liste")
             }
         }
         .task {

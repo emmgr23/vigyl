@@ -73,14 +73,17 @@ struct BarreDesRubriques: View {
         // Une rubrique rangée allume l'onglet qui la range (Avancé, Développeur) : la barre dit toujours où l'on est.
         let actif = r == rubrique || r == rubrique.parent
         return Button {
-            withAnimation(.snappy(duration: 0.28, extraBounce: 0.02)) { rubrique = r }
+            // AIDE répond sur la page qu'on quitte. Une réponse non lue passe devant : c'est elle que le chiffre annonce.
+            if r == .guide, rubrique != .guide, rubrique != .retours { GuideDeVigyl.partagé.ouvreDepuis(rubrique) }
+            let cible: Rubrique = r == .guide && nonLus > 0 && rubrique != .retours ? .retours : r
+            withAnimation(.snappy(duration: 0.28, extraBounce: 0.02)) { rubrique = cible }
         } label: {
             HStack(spacing: serrée ? 4 : 7) {
                 Image(systemName: r.symbole).font(.system(size: 13.5, weight: .medium))
                     .overlay(alignment: .topTrailing) {
                         if r == .ensemble, let attente { Circle().fill(attente).frame(width: 7, height: 7).offset(x: 4, y: -3) }
                         // 14 points : le chiffre se lit, et ne touche pas le mot.
-                        if r == .retours, nonLus > 0 { PastilleDuNouveau(nombre: nonLus, côté: 14).offset(x: 6, y: -7) }
+                        if r == .guide, nonLus > 0 { PastilleDuNouveau(nombre: nonLus, côté: 14).offset(x: 6, y: -7) }
                     }
                 if avecMots, r != .développeur { Text(r.titre).font(.system(size: 13.5, weight: .medium)).lineLimit(1) }
             }
@@ -100,11 +103,12 @@ struct BarreDesRubriques: View {
             .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
+        .repère("onglet." + r.rawValue)
         .onHover { dedans in survolée = dedans ? r : (survolée == r ? nil : survolée) }
         .help(r.titre)
         .accessibilityLabel(r.titre)
-        .accessibilityValue(r == .ensemble && attente != nil ? Text("Quelque chose attend ton avis") : (r == .retours && nonLus > 0 ? Text("\(nonLus) nouveaux") : Text(verbatim: "")))
-        .modifier(ExplicableSiConnue(clé: r.cléExplication))
+        .accessibilityValue(r == .ensemble && attente != nil ? Text("Quelque chose attend ton avis") : (r == .guide && nonLus > 0 ? Text("\(nonLus) nouveaux") : Text(verbatim: "")))
+        .modifier(ExplicableSiConnue(clé: r.cléExplication, rayon: 100, débord: 0))
     }
 }
 

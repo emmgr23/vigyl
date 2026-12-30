@@ -24,7 +24,7 @@ struct VueShield: View {
                     } header: {
                         Text("À regarder")
                     } footer: {
-                        Text("Apparu ou modifié depuis la ligne de base. « C'est moi » le sort de cette liste, il reste dans le journal et l'inventaire.")
+                        Text("Apparu ou modifié depuis que Vigyl est là. « C'est moi » le sort de cette liste, il reste dans le journal et l'inventaire.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -40,6 +40,7 @@ struct VueShield: View {
                             ForEach(éléments) { e in
                                 LigneÉlément(élément: e, ligneDeBase: vigie.ligneDeBaseShield, maintenant: maintenant)
                                     .explicable(.persistance(id: e.id))
+                                    .repère(e.emplacement.peutNeutraliser && e.id == éléments.first?.id ? "demarrage.desactiver" : nil)
                             }
                         }
                     } header: {
@@ -80,7 +81,7 @@ struct VueShield: View {
                         }
                     }
                 } header: {
-                    Text("Quarantaine")
+                    Text("Quarantaine").repère("demarrage.quarantaine")
                 } footer: {
                     Text("Neutraliser ne veut jamais dire supprimer. Un élément neutralisé est ici avec son manifeste, et « Restaurer » le remet exactement où il était.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -101,10 +102,11 @@ struct VueShield: View {
                     if !vigie.revueShieldJouée { Task { await vigie.faisLaRevueDeShield() } }
                 } label: {
                     Label(vigie.revueShieldJouée && !vigie.revueShield.isEmpty
-                          ? String(localized: "Revue de la ligne de base (\(vigie.revueShield.count))", comment: "Texte de Vigyl")
-                          : String(localized: "Revue de la ligne de base", comment: "Texte de Vigyl"),
+                          ? String(localized: "Déjà là avant Vigyl (\(vigie.revueShield.count))", comment: "Texte de Vigyl")
+                          : String(localized: "Déjà là avant Vigyl", comment: "Texte de Vigyl"),
                           systemImage: "text.magnifyingglass")
                 }
+                .repère("demarrage.revue")
                 Button {
                     Task { await vigie.scanneShield(déclencheur: String(localized: "bouton", comment: "Ce qui a déclenché une relecture de Défenses, écrit dans la trace")) }
                 } label: { Label("Scanner maintenant", systemImage: "arrow.clockwise") }
@@ -304,7 +306,7 @@ private struct FeuilleDeRevue: View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Revue de la ligne de base").font(.title2.weight(.semibold))
+                    Text("Déjà là avant Vigyl").font(.title2.weight(.semibold))
                     Text(sousTitre).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()

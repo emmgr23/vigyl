@@ -8,6 +8,30 @@
 import AppKit
 import SwiftUI
 
+struct ÉclairDeCharge: ViewModifier {
+    let visible: Bool, couleur: AnyShapeStyle
+    /// Au milieu d'une icône large et pleine (boîtier, clavier, manette) ; en bas à droite des autres, qu'il cacherait en entier.
+    let auMilieu: Bool
+    /// 8,5 points au milieu : la hauteur du boîtier, dont on garde la forme. 7,5 dans le coin. 1,1 point de liseré.
+    private var taille: CGFloat { auMilieu ? 8.5 : 7.5 }
+    private let liseré: CGFloat = 1.1
+    private var calé: Alignment { auMilieu ? .center : .bottomTrailing }
+    private var écart: CGSize { auMilieu ? .zero : CGSize(width: 2.5, height: 0.5) }
+
+    func body(content: Content) -> some View {
+        if visible {
+            content
+                .overlay(alignment: calé) {
+                    ZStack { ForEach(0..<12, id: \.self) { i in éclair.offset(x: liseré * cos(Double(i) * .pi / 6), y: liseré * sin(Double(i) * .pi / 6)) } }
+                        .foregroundStyle(.black).blendMode(.destinationOut)
+                }
+                .compositingGroup()
+                .overlay(alignment: calé) { éclair.foregroundStyle(couleur) }
+        } else { content }
+    }
+    private var éclair: some View { Image(systemName: "bolt.fill").font(.system(size: taille, weight: .bold)).offset(écart) }
+}
+
 // MARK: - L'étiquette d'un widget, telle que dans la barre
 
 struct ÉtiquetteDeWidget: View {
@@ -31,9 +55,9 @@ struct ÉtiquetteDeWidget: View {
         switch widgets.forme(widget) {
         case .chiffre: chiffre
         case .courbe:
-            if [.processeur, .gpu, .mémoire].contains(widget) {
+            if !widget.aUneIcône || widgets.enTexte(widget) {
                 VStack(spacing: 0) {
-                    if !sans { Text(verbatim: sigle).font(.system(size: 8, weight: .bold)).foregroundStyle(Self.teinte(c0)) }
+                    if !sans { Text(verbatim: widget.sigle).font(.system(size: 8, weight: .bold)).foregroundStyle(Self.teinte(c0)) }
                     courbe(hauteur: sans ? 15 : 11)
                 }
             } else {
@@ -45,8 +69,6 @@ struct ÉtiquetteDeWidget: View {
         case .lesDeux: HStack(spacing: 4) { chiffre; courbe(hauteur: 15) }
         }
     }
-
-    private var sigle: String { widget == .processeur ? "CPU" : widget == .gpu ? "GPU" : "MEM" }
 
     /// 26 points de large : à peu près « 88% », pour que la barre ne s'allonge pas trop.
     private func courbe(hauteur: CGFloat) -> some View {
@@ -68,40 +90,57 @@ struct ÉtiquetteDeWidget: View {
             Self.deuxLignes("U " + utilisé, "F " + libre,
                             gabarit: Self.enHuit("U " + (utilisé.count >= libre.count ? utilisé : libre)), c0, c1)
         case .réseau:
+            // « 88,8 MB/s » : au delà de 100 Mo/s seulement, la place s'élargit. « 888 KB/s », avant, tassait « 12,3 MB/s ».
             Self.deuxLignes("↑ " + (widgets.envoi.map { Octets.débit($0) + "/s" } ?? "…"),
                             "↓ " + (widgets.réception.map { Octets.débit($0) + "/s" } ?? "…"),
-                            gabarit: "↑ 888 KB/s", c0, c1)
+                            gabarit: "↑ 88,8 MB/s", c0, c1)
         // Sans capteur lisible, l'état donné par macOS, comme avant.
-        case .chaleur: Self.icôneEtTexte(sans ? nil : "thermometer.medium", widgets.degrés.map(Self.degrés) ?? (widgets.capteursLus ? Self.motChaleur(widgets.chaleur, court: true) : "…"), gabarit: Self.enFahrenheit ? "188°" : "88°", c0, c1)
-        case .ventilateurs: Self.icôneEtTexte(sans ? nil : "fan", widgets.capteurs.ventilateurs.map(\.tours).max().map { Nombre.lisible(Int($0.rounded())) } ?? "…", gabarit: "8 888", c0, c1)
-        case .énergie: Self.icôneEtTexte(sans ? nil : "bolt", widgets.capteurs.watts.map { "\(Int($0.rounded())) W" } ?? "…", gabarit: "88 W", c0, c1)
-        case .micro: Self.icôneEtTexte(sans ? nil : widgets.capteurs.micro.isEmpty ? "mic.slash" : "mic.fill", !widgets.microLu ? "…" : Self.motMicro(!widgets.capteurs.micro.isEmpty),
-                                       gabarit: Self.motMicro(true).count > Self.motMicro(false).count ? Self.motMicro(true) : Self.motMicro(false), c0, c1)
+        case .chaleur: étiqueté(sans ? nil : "thermometer.medium", widgets.degrés.map(Self.degrés) ?? (widgets.capteursLus ? Self.motChaleur(widgets.chaleur, court: true) : "…"), gabarit: Self.enFahrenheit ? "188°" : "88°")
+        case .ventilateurs: étiqueté(sans ? nil : "fan", widgets.capteurs.ventilateurs.map(\.tours).max().map { Nombre.lisible(Int($0.rounded())) } ?? "…", gabarit: "8 888")
+        case .énergie: étiqueté(sans ? nil : "bolt", widgets.capteurs.watts.map { "\(Int($0.rounded())) W" } ?? "…", gabarit: "88 W")
+        case .micro: étiqueté(sans ? nil : widgets.capteurs.micro.isEmpty ? "mic.slash" : "mic.fill", !widgets.microLu ? "…" : Self.motMicro(!widgets.capteurs.micro.isEmpty),
+                                       gabarit: Self.motMicro(true).count > Self.motMicro(false).count ? Self.motMicro(true) : Self.motMicro(false))
         case .batterie:
-            Self.icôneEtTexte(sans ? nil : widgets.batterie?.enCharge == true ? "battery.100percent.bolt" : "battery.75percent",
-                              widgets.batterie.map { "\($0.pourCent)%" } ?? "…", gabarit: "100%", c0, c1)
+            étiqueté(sans ? nil : widgets.batterie?.enCharge == true ? "battery.100percent.bolt" : "battery.75percent",
+                     widgets.batterie.map { "\($0.pourCent)%" } ?? "…", gabarit: "100%", éclair: widgets.enTexte(.batterie) && widgets.batterie?.enCharge == true)
         case .accessoires:
             // Pâle quand il n'est pas là : c'est son dernier pourcentage, pas celui de maintenant.
             let a = Accessoires.partagé, p = a.principal
-            Self.icôneEtTexte(sans ? nil : p?.symbole ?? "computermouse", p.map { "\($0.pourCent)%" } ?? "…", gabarit: "88%", c0, c1)
+            // L'éclair par dessus l'icône pendant la charge ; sans icône, l'éclair seul.
+            let charge = p.map { $0.enCharge && a.estLà($0) } ?? false
+            étiqueté(sans ? (charge ? "bolt.fill" : nil) : p?.symbole ?? "computermouse", p.map { "\($0.pourCent)%" } ?? "…", gabarit: "100%", sigle: p?.sigle ?? "", éclair: charge)
                 .opacity(p.map(a.estLà) ?? true ? 1 : 0.55)
-        case .uptime: Self.icôneEtTexte(sans ? nil : "power", Self.durée(depuis: SignauxPerformance.démarrage()), gabarit: "88 h 88 min", c0, c1)
-        case .coupés: Self.icôneEtTexte(sans ? nil : "hand.raised.fill", vigie.réseauMesuré ? Nombre.lisible(vigie.coupésAujourdhui) : "…", gabarit: "88 888", c0, c1)
-        case .premièresParoles: Self.icôneEtTexte(sans ? nil : "quote.bubble", vigie.réseauMesuré ? "\(vigie.nombreDePremièresParolesAujourdhui)" : "…", gabarit: "888", c0, c1)
+        case .uptime: étiqueté(sans ? nil : "power", Self.durée(depuis: SignauxPerformance.démarrage()), gabarit: "88 h 88 min")
+        case .coupés: étiqueté(sans ? nil : "hand.raised.fill", vigie.réseauMesuré ? Nombre.lisible(vigie.coupésAujourdhui) : "…", gabarit: "88 888")
+        case .premièresParoles: étiqueté(sans ? nil : "quote.bubble", vigie.réseauMesuré ? "\(vigie.nombreDePremièresParolesAujourdhui)" : "…", gabarit: "888")
         case .portefeuilles:
             let c = vigie.coffre
             let gardées = c?.apps.filter { $0.gardéeDepuis != nil }.count ?? 0
             let àVérifier = (c?.navigateurs.flatMap(\.extensions) ?? []).filter { $0.verdict != .officielle && $0.verdict != .reconnue }.count
-            Self.icôneEtTexte(sans ? nil : "bitcoinsign.circle", c == nil ? "…" : àVérifier > 0 ? "\(gardées) · \(àVérifier)" : "\(gardées)", gabarit: "88 · 88", c0, c1)
+            étiqueté(sans ? nil : "bitcoinsign.circle", c == nil ? "…" : àVérifier > 0 ? "\(gardées) · \(àVérifier)" : "\(gardées)", gabarit: "88 · 88")
+        }
+    }
+
+    @ViewBuilder private func étiqueté(_ s: String?, _ t: String, gabarit: String, sigle: String? = nil, éclair: Bool = false) -> some View {
+        if widgets.enTexte(widget) {
+            Self.étiquetteEtValeur(sans ? nil : sigle ?? widget.sigle, t, gabarit: gabarit, c0, c1, éclair: éclair)
+        } else {
+            Self.icôneEtTexte(s, t, gabarit: gabarit, c0, c1, éclair: éclair && !sans)
         }
     }
 
     // Les trois formes d'iStat Menus, aux mêmes tailles : 8 et 12,5 points pour l'étiquette et la
     // valeur, 9,5 points sur deux lignes.
-    static func étiquetteEtValeur(_ é: String?, _ v: String, _ c0: Color?, _ c1: Color?) -> some View {
+    static func étiquetteEtValeur(_ é: String?, _ v: String, gabarit: String = "100%", _ c0: Color?, _ c1: Color?, éclair: Bool = false) -> some View {
         VStack(alignment: .center, spacing: -2) {
-            if let é { Text(verbatim: é).font(.system(size: 8, weight: .bold)).foregroundStyle(teinte(c0)) }
-            stable(v, gabarit: "88%", calé: .center).font(.system(size: 12.5, weight: .semibold).monospacedDigit()).foregroundStyle(teinte(c1))
+            if é != nil || éclair {
+                HStack(spacing: 1.5) {
+                    if let é { Text(verbatim: é) }
+                    if éclair { Image(systemName: "bolt.fill").font(.system(size: 7, weight: .bold)) }
+                }
+                .font(.system(size: 8, weight: .bold)).foregroundStyle(teinte(c0))
+            }
+            stable(v, gabarit: gabarit, calé: .center).font(.system(size: 12.5, weight: .semibold).monospacedDigit()).foregroundStyle(teinte(c1))
         }
     }
     static func deuxLignes(_ a: String, _ b: String, gabarit: String, _ c0: Color?, _ c1: Color?) -> some View {
@@ -111,9 +150,9 @@ struct ÉtiquetteDeWidget: View {
         }
         .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
     }
-    static func icôneEtTexte(_ s: String?, _ t: String, gabarit: String?, _ c0: Color?, _ c1: Color?) -> some View {
+    static func icôneEtTexte(_ s: String?, _ t: String, gabarit: String?, _ c0: Color?, _ c1: Color?, éclair: Bool = false) -> some View {
         HStack(spacing: 4) {
-            if let s { Image(systemName: s).font(.system(size: 12, weight: .semibold)).foregroundStyle(teinte(c0)) }
+            if let s { Image(systemName: s).font(.system(size: 12, weight: .semibold)).foregroundStyle(teinte(c0)).modifier(ÉclairDeCharge(visible: éclair, couleur: teinte(c0), auMilieu: ["case", "keyboard", "gamecontroller"].contains(where: s.contains))) }
             stable(t, gabarit: gabarit ?? t).font(.system(size: 12.5, weight: .semibold).monospacedDigit()).foregroundStyle(teinte(c1))
         }
     }
@@ -123,14 +162,14 @@ struct ÉtiquetteDeWidget: View {
         String(t.map { $0.isNumber ? "8" : $0 })
     }
 
-    /// Le texte, calé (à gauche par défaut) dans la largeur de son gabarit. Plus long que le gabarit (« 100% »,
-    /// « 12,3 MB/s »), il se tasse jusqu'à 70 % de sa taille pour y tenir : la largeur ne bouge
-    /// jamais, et la place réservée reste celle des valeurs courantes.
+    /// Le texte, calé (à gauche par défaut) dans la largeur de son gabarit. JAMAIS RÉDUIT : plus long que le gabarit, ce qui
+    /// est rare (« 123,4 MB/s », « 102° »), il élargit sa place.
     static func stable(_ texte: String, gabarit: String, calé: Alignment = .leading) -> some View {
-        Text(verbatim: gabarit).hidden()
-            .overlay(alignment: calé) {
-                Text(verbatim: texte).lineLimit(1).minimumScaleFactor(0.7)
-            }
+        ZStack(alignment: calé) {
+            Text(verbatim: gabarit).hidden()
+            Text(verbatim: texte)
+        }
+        .lineLimit(1).fixedSize()
     }
 
     /// La couleur choisie, sinon celle de la barre (le texte principal de la vue qui la porte).
@@ -614,11 +653,11 @@ struct VueWidgets: View {
                 // DEUX COLONNES : à gauche ce qu'on choisit, à droite le widget choisi, à la largeur du vrai
                 // panneau (380 points). Sa hauteur change sans déplacer la gauche.
                 VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 7) { aperçu; légendeDeLAperçu }
+                VStack(alignment: .leading, spacing: 7) { aperçu; légendeDeLAperçu }.repère("barre.dessin")
                 VueIcônesDeLaBarre()
-                CarteDAirDrop()
+                CarteDAirDrop().repère("barre.airdrop")
                 HStack(alignment: .top, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 16) { cases; personnalisation }
+                    VStack(alignment: .leading, spacing: 16) { cases.repère("barre.widgets"); personnalisation.repère("barre.reglages") }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     DétailDeWidget(widget: choisi).id(choisi).frame(width: 380).surfaceDeCarte(rayon: 14)
                 }
@@ -707,10 +746,7 @@ struct VueWidgets: View {
             // Trop d'icônes : celles de gauche disparaissent, comme dans la vraie barre.
             HStack(spacing: 9) {
                 ForEach(icônes.affichées) { a in
-                    Group {
-                        if let s = a.symbole { Image(systemName: s).font(.system(size: 13, weight: .medium)) }
-                        else { Image(nsImage: IcônesDeLaBarre.image(a.chemin)).resizable().interpolation(.high).frame(width: 18, height: 18) }
-                    }
+                    SigneDIcône(ligne: a, côté: 18, symbole: 13)
                     .draggable(a.id).help(a.nom).transition(.scale.combined(with: .opacity))
                 }
             }
@@ -861,14 +897,24 @@ struct VueWidgets: View {
                     .pickerStyle(.segmented)
                 }
             }
+            if choisi.aUneIcône {
+                rang(String(localized: "Étiquette", comment: "Widget, partie à colorer")) {
+                    Picker("Étiquette", selection: Binding(get: { widgets.enTexte(choisi) }, set: { v in withAnimation(.snappy) { widgets.écris(v, pour: choisi) } })) {
+                        Text(String(localized: "Icône", comment: "Widget, partie à colorer")).tag(false)
+                        Text(String(localized: "Texte au-dessus", comment: "Personnalisation d'un widget")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                .opacity(widgets.sansÉtiquette(choisi) ? 0.4 : 1).disabled(widgets.sansÉtiquette(choisi))
+            }
             if choisi == .accessoires { choixDesAccessoires }
-            rang(choisi.parties[0]) {
+            rang(choisi.aUneIcône ? String(localized: "Montrer l'étiquette", comment: "Personnalisation d'un widget") : choisi.parties[0]) {
                 pastilles(0).opacity(widgets.sansÉtiquette(choisi) ? 0.3 : 1).disabled(widgets.sansÉtiquette(choisi))
                 if choisi.étiquetteSeCache {
                     Toggle(choisi.parties[0], isOn: Binding(get: { !widgets.sansÉtiquette(choisi) }, set: { widgets.montreLÉtiquette($0, de: choisi) })).toggleStyle(.switch).frame(width: 38, alignment: .trailing)
                 }
             }
-            rang(choisi.parties[1]) {
+            rang(widgets.parties(choisi)[1]) {
                 pastilles(1)
                 // La place de l'interrupteur du dessus : les deux rangées de couleurs restent alignées.
                 if choisi.étiquetteSeCache { Color.clear.frame(width: 38, height: 1) }

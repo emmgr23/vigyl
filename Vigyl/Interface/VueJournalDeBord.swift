@@ -90,10 +90,19 @@ struct VueJournalDeBord: View {
         .task {
             if !vigie.journalDeBordChargé { await vigie.chargeLeJournalDeBord() }
             vigie.ancreLesReconnaissances()
-            if rubrique != .intégrité, vigie.relevéÀMontrer == nil, ouvert == nil { recalcule(); vue = attente == 0 ? .alertes : .àConfirmer }
+            if rubrique != .intégrité, vigie.relevéÀMontrer == nil, ouvert == nil, GuideDeVigyl.partagé.enCours == nil { recalcule(); vue = attente == 0 ? .alertes : .àConfirmer }
         }
         .onChange(of: rubrique, initial: true) { _, r in
             if r == .intégrité { vue = .technique; chaîneOuverte = true }
+        }
+        .onChange(of: GuideDeVigyl.partagé.onglet, initial: true) { _, o in
+            switch o {
+            case .confirmer: vue = .àConfirmer
+            case .alertes: vue = .alertes
+            case .technique: vue = .technique
+            default: return
+            }
+            GuideDeVigyl.partagé.onglet = nil
         }
         .onChange(of: vue) { _, v in if v != .technique, rubrique == .intégrité { rubrique = .historique } }
         .onChange(of: clé, initial: true) { recalcule() }
@@ -151,6 +160,7 @@ struct VueJournalDeBord: View {
                                                rouvre: { withAnimation(.snappy(duration: 0.25)) { vigie.rouvre(g.faits) } },
                                                explique: { assistant.explique(.relevé(id: g.premier.id), vigie: vigie) },
                                                ouvre: { rubrique = $0 })
+                                .repère(j.id == jours.first?.id && g.id == j.groupes.first?.id ? "alertes.ligne" : nil)
                                 .padding(.bottom, g.id == j.groupes.last?.id ? 20 : 6)
                                 .id(g.id)
                             }
@@ -200,10 +210,11 @@ struct VueJournalDeBord: View {
                   systemImage: "checkmark.circle")
         } description: {
             Text(vue == .àConfirmer ? String(localized: "Toutes les alertes des 30 derniers jours ont eu ta réponse. Elles sont dans « Toutes les alertes ».", comment: "Page Alertes, liste vide")
-                 : (vue == .alertes ? String(localized: "Vigyl n'a rien signalé ces 30 derniers jours. « Tout ce qui est noté » montre aussi ce qu'il a vérifié.", comment: "Page Alertes, liste vide")
+                 : (vue == .alertes ? vigie.surveilleDepuisMoinsDe30Jours.map { String(localized: "Vigyl n'a rien signalé depuis qu'il surveille ce Mac, le \($0). « Tout ce qui est noté » montre aussi ce qu'il a vérifié.", comment: "Page Alertes, liste vide ; une date") }
+                       ?? String(localized: "Vigyl n'a rien signalé ces 30 derniers jours. « Tout ce qui est noté » montre aussi ce qu'il a vérifié.", comment: "Page Alertes, liste vide")
                     : String(localized: "Le journal ne contient aucun fait pour ce filtre.", comment: "Journal de bord vide")))
         }
-        .padding(.vertical, 30)
+        .padding(.vertical, 30).frame(maxWidth: .infinity)
     }
 
     // MARK: La vue technique
@@ -230,7 +241,7 @@ struct VueJournalDeBord: View {
                     }
                 }
                 Spacer(minLength: 12)
-                Button("Vérifier la chaîne") { Task { await vigie.vérifieLaChaîne() } }.buttonStyle(.neutrePetit)
+                Button("Vérifier la chaîne") { Task { await vigie.vérifieLaChaîne() } }.buttonStyle(.neutrePetit).repère("alertes.chaine")
                 Button(chaîneOuverte ? String(localized: "Voir les relevés", comment: "Page Alertes, vue technique") : String(localized: "Détails", comment: "Page Alertes, vue technique")) { withAnimation(.snappy(duration: 0.2)) { chaîneOuverte.toggle() } }
                     .buttonStyle(.neutrePetit)
             }
@@ -255,6 +266,7 @@ struct VueJournalDeBord: View {
                 PastilleDeGravité(couleur: Thème.texteSecondaire, texte: vue == .tout ? String(localized: "Gris : confirmé par toi, ou noté pour mémoire", comment: "Légende de la page Alertes")
                                                                                      : String(localized: "Gris : confirmé par toi", comment: "Légende de la page Alertes"))
             }
+            .repère("alertes.legende")
         }
     }
 }

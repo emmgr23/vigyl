@@ -42,6 +42,23 @@ struct Accessoire: Identifiable, Codable, Equatable, Sendable {
 
     var mobile: Bool { [.iphone, .ipad, .montre].contains(genre) }
 
+    /// Le mot au-dessus du pourcentage, dans la barre.
+    var sigle: String {
+        let airpods = nom.localizedCaseInsensitiveContains("AirPods")
+        return switch genre {
+        case .boîtier: String(localized: "BOÎTIER", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .écouteurs: airpods ? (côté == nil ? "AIRPODS" : "AIRPOD") : String(localized: "AUDIO", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .souris: String(localized: "SOURIS", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .clavier: String(localized: "CLAVIER", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .pavé: String(localized: "PAVÉ", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .manette: String(localized: "MANETTE", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .iphone: "IPHONE"
+        case .ipad: "IPAD"
+        case .montre: String(localized: "MONTRE", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        case .autre: String(localized: "BATTERIE", comment: "Barre de menus, étiquette en capitales au-dessus d'une valeur, 7 lettres au plus")
+        }
+    }
+
     var symbole: String {
         let pro = nom.localizedCaseInsensitiveContains("AirPods Pro"), max = nom.localizedCaseInsensitiveContains("AirPods Max"), airpods = nom.localizedCaseInsensitiveContains("AirPods")
         return switch genre {
@@ -78,6 +95,8 @@ struct Accessoire: Identifiable, Codable, Equatable, Sendable {
     @ObservationIgnored private var lecture: Date?
     @ObservationIgnored private var gardé: Date?
     @ObservationIgnored private var tracé = false
+    /// Depuis quand le dernier chiffre crédible est gardé, par accessoire (voir `retiens`).
+    @ObservationIgnored private var retenues: [String: Date] = [:]
     @ObservationIgnored private var mobiles = false
 
     private init() {
@@ -132,7 +151,14 @@ struct Accessoire: Identifiable, Codable, Equatable, Sendable {
                                          trace: { t in Task { @MainActor in trace(t) } })
         }
         // Un iPhone, un iPad ou une montre lus il y a moins de 15 minutes sont là : trois lectures de 5 minutes.
-        let lus = Self.lis(), ids = Set(lus.map(\.id)).union(connus.filter { $0.mobile && $0.vu.timeIntervalSinceNow > -900 }.map(\.id))
+        let lus = Self.lis().map { a in
+            guard let avant = connus.first(where: { $0.id == a.id }) else { return a }
+            let depuis = retenues[a.id], (b, r) = Self.retiens(avant, a, depuis: depuis)
+            retenues[a.id] = r
+            // Des chiffres, jamais le nom de l'appareil.
+            if depuis == nil, r != nil { trace(String(localized: "accessoires : \(a.pourCent) % annoncés au branchement, \(avant.pourCent) % gardés le temps que l'appareil se recalcule", comment: "Texte de Vigyl : trace, constat ou notification")) }
+            return b
+        }, ids = Set(lus.map(\.id)).union(connus.filter { $0.mobile && $0.vu.timeIntervalSinceNow > -900 }.map(\.id))
         var l = connus
         // Vues ensemble avant d'être séparées (la première version ne gardait qu'une ligne) : elle s'en va.
         for a in lus where a.côté != nil { l.removeAll { $0.côté == nil && a.id == "\($0.id).\(a.côté!.rawValue)" } }
@@ -146,6 +172,17 @@ struct Accessoire: Identifiable, Codable, Equatable, Sendable {
         if l != connus { connus = l }
         if ids != présents { présents = ids }
         if !tracé { tracé = true; trace(String(localized: "accessoires : \(lus.count) avec une batterie", comment: "Texte de Vigyl : trace, constat ou notification")) }
+    }
+
+    /// 2 points : un seul est un arrondi. 30 minutes : au delà, l'appareil a pu se vider pour de vrai sans être vu.
+    /// 15 minutes : trois fois ce qu'il aurait fallu ici ; après, c'est l'ancien chiffre qui était faux, le nouveau passe.
+    nonisolated static func retiens(_ avant: Accessoire, _ lu: Accessoire, depuis: Date?) -> (Accessoire, Date?) {
+        guard lu.pourCent < avant.pourCent else { return (lu, nil) }
+        let neuve = lu.enCharge && avant.pourCent - lu.pourCent >= 2 && lu.vu.timeIntervalSince(avant.vu) < 1_800
+        guard let d = depuis ?? (neuve ? lu.vu : nil), lu.vu.timeIntervalSince(d) < 900 else { return (lu, nil) }
+        var a = lu
+        a.pourCent = avant.pourCent
+        return (a, d)
     }
 
     /// Ce que l'iPhone, l'iPad ou la montre viennent de dire.

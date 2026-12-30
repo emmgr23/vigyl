@@ -140,8 +140,9 @@ import Foundation
         return a
     }
 
-    static func connexions() -> MagasinConnexions {
+    static func connexions(aucune: Bool = false) -> MagasinConnexions {
         let racine = dossier()
+        if aucune { return MagasinConnexions(racine: racine) }
         try? FichierConnexions(connexions: [ConnexionIA(fournisseur: .ollama, nom: "Ollama", urlAPI: "http://localhost:11434", modèle: "llama3.3", active: true)])
             .écris(dans: racine.appendingPathComponent("Connexions/connexions.json"))
         return MagasinConnexions(racine: racine)

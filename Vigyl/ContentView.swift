@@ -17,10 +17,10 @@ enum Rubrique: String, CaseIterable, Identifiable {
     /// dans la même fenêtre.** Les noms ci dessous viennent des sous-titres qui existaient déjà et
     /// qui étaient justes : ils ne sont pas inventés, ils sont ramenés en surface.
     case ensemble, posture, narc, shield, arrivées, surface, applications, processus, performance, ménage, analyse,
-         historique, intégrité, bancs, connexions, bases, log, réglages, sécurité, crypto, widgets, développeur, retours
+         historique, intégrité, bancs, connexions, bases, log, réglages, sécurité, crypto, widgets, développeur, retours, guide
 
     @MainActor static var barre: [Rubrique] {
-        [.ensemble, .bases, .crypto, .narc, .sécurité, .performance, .ménage, .widgets, .historique, .retours, .réglages]
+        [.ensemble, .bases, .crypto, .narc, .sécurité, .performance, .ménage, .widgets, .historique, .réglages, .guide]
             + (Développeur.partagé.visible ? [.développeur] : [])
     }
 
@@ -36,6 +36,8 @@ enum Rubrique: String, CaseIterable, Identifiable {
         case .processus: .performance
         case .intégrité: .historique
         case .connexions, .log: .réglages
+        // Aide (29 décembre 2026) réunit le guide, les problèmes et les idées.
+        case .retours: .guide
         case .bancs: .développeur
         default: nil
         }
@@ -62,7 +64,7 @@ enum Rubrique: String, CaseIterable, Identifiable {
         // questions au milieu, Réglages à droite.
         case .bases, .crypto, .narc, .sécurité, .performance, .ménage, .widgets, .historique: .capteur
         case .posture, .processus, .surface, .shield, .arrivées, .analyse, .applications,
-             .intégrité, .connexions, .réglages, .log, .bancs, .développeur, .retours: .outil
+             .intégrité, .connexions, .réglages, .log, .bancs, .développeur, .retours, .guide: .outil
         }
     }
     var id: String { rawValue }
@@ -98,6 +100,7 @@ enum Rubrique: String, CaseIterable, Identifiable {
         case .sécurité: String(localized: "Sécurité", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .crypto: String(localized: "Garde crypto", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .développeur: String(localized: "Développeur", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
+        case .guide: String(localized: "Aide", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .retours: String(localized: "Retours", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .log: String(localized: "Traces", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
         case .réglages: String(localized: "Réglages", comment: "Nom d'une rubrique, dans la barre du haut et le titre de la fenetre")
@@ -136,6 +139,7 @@ enum Rubrique: String, CaseIterable, Identifiable {
         // Une pièce marquée : le sujet est l'argent, pas un cadenas qui promettrait une protection.
         case .crypto: "bitcoinsign.circle"
         case .développeur: "hammer"
+        case .guide: "questionmark.circle"
         case .retours: "bubble.left.and.exclamationmark.bubble.right"
         case .log: "text.alignleft"
         case .réglages: "gearshape"
@@ -145,13 +149,15 @@ enum Rubrique: String, CaseIterable, Identifiable {
     /// La clé du dictionnaire d'interface qui explique cette rubrique, quand il y en a une.
     var cléExplication: String? {
         switch self {
-        case .posture, .sécurité: "capteur.3"
+        case .sécurité: "guide.sécurité"
+        case .posture: "capteur.3"
         case .surface: "capteur.2"
         case .shield: "capteur.4"
         case .narc: "capteur.5"
-        case .arrivées, .bases: "capteur.6"
+        case .bases: "guide.virus"
+        case .arrivées: "capteur.6"
         case .intégrité: "chaîne"
-        case .historique: "niveau"
+        case .historique: "guide.alertes"
         // AJOUTÉES PAR L'AUDIT DU 19 SEPTEMBRE AU SOIR. Quatre rubriques n'avaient AUCUNE
         // explication : un clic droit sur leur icône n'ouvrait pas de menu du tout. « Une rubrique
         // sans entrée n'a pas de menu plutôt qu'un menu qui répond inconnu » est un bon principe,
@@ -168,8 +174,11 @@ enum Rubrique: String, CaseIterable, Identifiable {
         case .connexions: "rubrique.connexions"
         case .log: "rubrique.log"
         case .réglages: "rubrique.réglages"
-        // Pas encore d'entrée au dictionnaire d'interface : pas de menu plutôt qu'un menu « inconnu ».
-        case .crypto, .widgets, .développeur, .retours: nil
+        // Leur explication EST leur chapitre du guide (voir `DictionnaireInterface.entrée`).
+        case .guide, .retours: "guide.aide"
+        case .crypto: "guide.crypto"
+        case .widgets: "guide.barre"
+        case .développeur: nil
         }
     }
 }
@@ -183,6 +192,8 @@ struct FenêtrePrincipale: View {
     @Environment(Assistant.self) private var assistant
     @State private var rubrique: Rubrique? = .ensemble
     @State private var fenêtreVisible = true
+    @Environment(MagasinConnexions.self) private var connexions
+    @State private var invitation = false
     /// Lue une fois à la création de la fenêtre, jamais observée : voir `Assistant.largeurMémorisée`.
     @State private var largeurDuPanneau = Assistant.largeurMémorisée()
 
@@ -243,7 +254,7 @@ struct FenêtrePrincipale: View {
                 case .réglages, .connexions, .log: PageDesRéglages(rubrique: ici)
                 case .développeur: VueDéveloppeur(ouvreRubrique: { rubrique = $0 })
                 case .bancs: VueBancs()
-                case .retours: VueRetours()
+                case .guide, .retours: PageDAide(rubrique: ici)
                 }
               } else {
                 Color.clear
@@ -274,7 +285,8 @@ struct FenêtrePrincipale: View {
         .onChange(of: rubrique, initial: true) { _, r in vigie.rubriqueAffichée = (r ?? .ensemble).titre }
         // Fenêtre fermée : plus aucune rubrique n'est affichée, et la ligne de coût doit le dire
         // au lieu d'imputer la minute à la dernière page vue.
-        .onDisappear { vigie.rubriqueAffichée = ""; fenêtreVisible = false }
+        // Une bienvenue fermée avec la fenêtre est une bienvenue passée : les capteurs ne l'attendent pas.
+        .onDisappear { vigie.rubriqueAffichée = ""; fenêtreVisible = false; if Bienvenue.partagé.écran != nil { Bienvenue.partagé.ferme() } }
         // Un clic sur une notification ramène à l'accueil, là où la carte dit quoi faire.
         .onReceive(NotificationCenter.default.publisher(for: .vigylOuvreLAccueil)) { n in
             if n.userInfo?["vérification"] == nil { rubrique = .ensemble }
@@ -288,7 +300,18 @@ struct FenêtrePrincipale: View {
         .onChange(of: vigie.rubriqueDemandée, initial: true) { _, r in
             guard let r else { return }
             if let demandée = Rubrique(rawValue: r) { rubrique = demandée }
-            vigie.rubriqueDemandée = nil
+            // Seulement si c'est encore CETTE demande : le guide qui se referme et celui qui s'ouvre en posent deux de suite, et
+            // effacer la seconde laissait la page sur Aide (vu sur les photos de la sonde, 29 décembre 2026).
+            if vigie.rubriqueDemandée == r { vigie.rubriqueDemandée = nil }
+        }
+        .overlay { CoucheDuGuide() }
+        .overlay { VueBienvenue() }
+        .sheet(isPresented: $invitation) { InvitationAuModèle { rubrique = .connexions } }
+        // La connexion attendue vient de s'allumer : l'assistant s'ouvre, prêt à répondre.
+        .onChange(of: connexions.connexionsActives.isEmpty) { _, aucune in
+            guard !aucune, assistant.attendUnModèle else { return }
+            assistant.attendUnModèle = false
+            assistant.ouvert = true
         }
         .onAppear {
             fenêtreVisible = true
@@ -336,18 +359,21 @@ struct FenêtrePrincipale: View {
         }
     }
 
+    /// Rond, entouré de la lumière de l'assistant (`LueurIA`), et plein à 12 % quand il est ouvert.
     private var boutonAssistant: some View {
         Button {
-            assistant.ouvert.toggle()
+            // Sans modèle allumé, une fenêtre le dit et mène à la page des API, au lieu d'un panneau qui ne peut pas répondre.
+            if !assistant.ouvert, connexions.connexionsActives.isEmpty, !assistant.sansModèle { invitation = true } else { assistant.ouvert.toggle() }
         } label: {
             Image(systemName: "sparkles")
                 .font(.system(size: 15))
-                .foregroundStyle(assistant.ouvert ? Thème.bleu : Thème.texteSecondaire)
+                .foregroundStyle(Thème.texte)
                 // La hauteur de la pilule : leurs centres tombent sur la même ligne.
                 .frame(width: BarreDesRubriques.hauteur, height: BarreDesRubriques.hauteur)
-                .background(Circle().fill(assistant.ouvert ? Thème.bleu.opacity(0.15) : Color.primary.opacity(0.03)))
-                .overlay(Circle().strokeBorder(Thème.liseré, lineWidth: 1))
+                .background(Circle().fill(Color.primary.opacity(assistant.ouvert ? 0.12 : 0)))
+                .background(LueurIA(rayon: 100, répond: assistant.répondEnCeMoment))
                 .contentShape(.circle)
+                .repère("bouton.assistant")
         }
         .buttonStyle(.plain)
         .keyboardShortcut("i", modifiers: [.command, .option])
@@ -368,8 +394,10 @@ struct FiletExplicable: ViewModifier {
 
 struct ExplicableSiConnue: ViewModifier {
     let clé: String?
+    var rayon: CGFloat = 8
+    var débord: CGFloat = 4
     func body(content: Content) -> some View {
-        if let clé { content.explicable(.élémentInterface(clé: clé)) } else { content }
+        if let clé { content.explicable(.élémentInterface(clé: clé), rayon: rayon, débord: débord) } else { content }
     }
 }
 
@@ -432,16 +460,19 @@ struct VueEnsemble: View {
             VStack(alignment: .leading, spacing: 18) {
                 TimelineView(.periodic(from: .now, by: Self.cadenceAccueil)) { _ in enTêteDAccueil(maintenant: vigie.horloge.maintenant()) }
                 CarteDuDossierApplications()
-                Étage { ceQuiMériteUnRegard }
+                CarteDeMiseEnRoute()
+                Étage { ceQuiMériteUnRegard }.repère("accueil.atraiter")
                 TonMacEnCeMoment(mémoire: mémoire, colonnes: colonnesAttention,
                                  ouvrePerformance: { ouvreRubrique?(.performance) },
                                  ouvreMémoire: { vigie.ouvrirLOngletMémoire = true; ouvreRubrique?(.performance) },
                                  ouvreDisque: { Nettoyage.partagé.partie = .place; ouvreRubrique?(.ménage) },
                                  ouvreRéseau: { ouvreRubrique?(.narc) })
+                    .repère("accueil.maintenant")
                 if let capteurs {
                     // LES NEUF CAPTEURS EN UNE CARTE DE TROIS COLONNES (19 octobre 2026) de 300 points au moins ; sinon une :
                     // 9 ne se coupe pas en 2.
                     GrilleDesCapteurs(entrées: capteurs.entrées, colonnes: largeurUtile >= 900 ? 3 : 1, maintenant: capteurs.date)
+                        .repère("accueil.capteurs")
                 }
                 Étage { ceQueVigylNeVoitPas }
                 Étage { gelDeLaScène }
@@ -521,9 +552,10 @@ struct VueEnsemble: View {
                 Text(Rubrique.ensemble.titre)
                     .font(.system(size: 30, weight: .semibold))
                 Spacer(minLength: 12)
-                boutonDuGel
+                boutonDuGel.repère("accueil.geler")
                 boutonDiagnostic(graves: gravesTitres, àDécider: àDécidé,
                                  alerte: !gravesTitres.isEmpty)
+                    .repère("accueil.quoi")
             }
             HStack(spacing: 8) {
                 Circle()
@@ -749,7 +781,7 @@ struct VueEnsemble: View {
                     titre: c.élément.nom,
                     pourquoi: (c.genre == .apparu
                                ? String(localized: "S'est inscrit pour se relancer sans toi. \(c.élément.emplacement.nom).", comment: "Texte de Vigyl")
-                               : String(localized: "A changé depuis la ligne de base. \(c.élément.emplacement.nom).", comment: "Texte de Vigyl"))
+                               : String(localized: "A changé depuis que Vigyl est là. \(c.élément.emplacement.nom).", comment: "Texte de Vigyl"))
                               + " \(c.élément.emplacement.neutralisation)",
                     identifiant: CodeDonnée.affiché(c.élément.détail),
                     étiquette: c.genre == .apparu ? String(localized: "nouveau", comment: "Étiquette d'un point d'attention") : String(localized: "modifié", comment: "Étiquette d'un point d'attention"), grave: false, capteur: .persistance,
@@ -760,7 +792,7 @@ struct VueEnsemble: View {
         } else {
             l.append(PointDAttention(
                 id: "shield", titre: String(localized: "\(shield.count) démarrages nouveaux ou modifiés", comment: "Texte de Vigyl"),
-                pourquoi: String(localized: "Quelque chose s'est inscrit pour se relancer sans toi, ou a changé depuis la ligne de base.", comment: "Texte de Vigyl"),
+                pourquoi: String(localized: "Quelque chose s'est inscrit pour se relancer sans toi, ou a changé depuis que Vigyl est là.", comment: "Texte de Vigyl"),
                 identifiant: shield.prefix(3).map(\.élément.nom).joined(separator: " · "),
                 étiquette: String(localized: "à décider", comment: "Texte de Vigyl"), grave: false, capteur: .persistance))
         }
@@ -1062,6 +1094,7 @@ struct VuePosture: View {
                 Section {
                     ForEach(vigie.contrôles) { c in
                         LigneContrôle(contrôle: c).explicable(.contrôlePosture(id: c.id))
+                            .repère(c.id == vigie.contrôles.first?.id ? "defenses.ligne" : nil)
                     }
                 } header: {
                     Text(résumé)
@@ -1140,7 +1173,7 @@ struct VuePosture: View {
                 enCours = true
                 Task { await vigie.passePosture(); enCours = false }
             } label: {
-                Label("Mesurer à nouveau", systemImage: "arrow.clockwise")
+                Label("Mesurer à nouveau", systemImage: "arrow.clockwise").repère("defenses.mesurer")
             }
             .disabled(enCours)
             .help("Relance les neuf contrôles")

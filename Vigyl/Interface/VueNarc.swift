@@ -64,7 +64,8 @@ struct VueNarc: View {
         /// Pas `@Sendable` : elle lit `vigie` et `dépliées`, isolés sur l'acteur principal, et ne
         /// sert qu'aux `ForEach` du corps, sur ce même acteur. Le build du 26 septembre 2026 le
         /// disait : « this is an error in the Swift 6 language mode ».
-        func ligne(_ groupe: GroupeÉmetteurs) -> some View {
+        // `premier` : celle que le guide montre.
+        func ligne(_ groupe: GroupeÉmetteurs, premier: Bool) -> some View {
             LigneApplication(groupe: groupe,
                              dépliée: dépliées.contains(groupe.id),
                              bloquées: bloquées,
@@ -82,7 +83,9 @@ struct VueNarc: View {
                              règle: { identifiant, bloquer in vigie.bloqueNarc(identifiant, bloquer: bloquer) },
                              nomDHôte: { vigie.nomDHôte(adresse: $0.adresse, port: $0.port) },
                              premièreFois: vigie.aParléPourLaPremièreFoisAujourdHui(groupe.identifiantDePaquet),
-                             programmesSansNom: groupe.identifiant.isEmpty ? vigie.programmesSansNom : [])
+                             programmesSansNom: groupe.identifiant.isEmpty ? vigie.programmesSansNom : [],
+                             montrée: premier)
+            .repère(premier ? "reseau.ligne" : nil)
         }
         return Group {
             if groupes.isEmpty {
@@ -105,7 +108,7 @@ struct VueNarc: View {
                 List {
                     if !bloqués.isEmpty {
                         Section {
-                            ForEach(bloqués) { groupe in ligne(groupe).alignmentGuide(.listRowSeparatorLeading) { _ in 0 } }
+                            ForEach(bloqués) { groupe in ligne(groupe, premier: groupe.id == bloqués.first?.id && libres.isEmpty).alignmentGuide(.listRowSeparatorLeading) { _ in 0 } }
                         } header: {
                             EnTêteDeSection(
                                 titre: bloqués.count == 1 ? String(localized: "Bloquée par toi", comment: "Texte de Vigyl") : String(localized: "Bloquées par toi", comment: "Texte de Vigyl"),
@@ -114,7 +117,7 @@ struct VueNarc: View {
                     }
                     Section {
                         // Le trait part du bord : sans ce repère, la liste l'aligne sur le premier texte de droite.
-                        ForEach(libres) { groupe in ligne(groupe).alignmentGuide(.listRowSeparatorLeading) { _ in 0 } }
+                        ForEach(libres) { groupe in ligne(groupe, premier: groupe.id == libres.first?.id).alignmentGuide(.listRowSeparatorLeading) { _ in 0 } }
                     } header: {
                         // Pas d'en tête quand rien n'est bloqué : une liste qui n'a qu'une section
                         // n'a pas besoin qu'on lui dise qu'elle est la seule.
@@ -152,6 +155,7 @@ struct VueNarc: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(Color.primary.opacity(0.06), in: .capsule)
+            .repère("reseau.recherche")
             Button {
                 enCours = true
                 vigie.activeNarc()
@@ -347,7 +351,7 @@ struct VueNarc: View {
                             .buttonStyle(.plein).disabled(!Narc.dansApplications || !extensionPrête)
                     }
                 }
-                .surfaceDeCarte()
+                .surfaceDeCarte().repère("reseau.activer")
                 if case .échec(let raison) = vigie.étapeNarc {
                     Label { Text(verbatim: raison).textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.triangle") }
                         .font(.system(size: 12.5)).foregroundStyle(Thème.orange).fixedSize(horizontal: false, vertical: true)
@@ -403,6 +407,8 @@ private struct LigneApplication: View {
     /// Les chemins des programmes que macOS n'a pas su nommer (D69). Vide pour toute ligne qui a
     /// un identifiant : seule la ligne sans nom s'en sert.
     var programmesSansNom: [String] = []
+    /// La ligne que le guide montre : son interrupteur porte le repère.
+    var montrée = false
     /// Quelles familles repliées sont ouvertes, pour cette application seulement. Refermées à
     /// chaque repli de la ligne : ce n'est pas un réglage, c'est un geste.
     @State private var replisOuverts: Set<String> = []
@@ -482,6 +488,7 @@ private struct LigneApplication: View {
                     InterrupteurRègle(bloquée: bloquée,
                                       disponible: !groupe.identifiant.isEmpty,
                                       règle: { règle(groupe.identifiant, $0) })
+                        .repère(montrée ? "reseau.interrupteur" : nil)
                         .explicable(.applicationRéseau(identifiant: groupe.identifiantDePaquet, champ: .règle))
                 }
                 .padding(.vertical, 6)

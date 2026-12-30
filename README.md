@@ -20,8 +20,8 @@
 
 <table>
   <tr>
-    <td width="33%" valign="top"><a href="#ai-assistant"><b>AI assistant</b></a><br>Ask what a program, a file or a connection is. Get a plain answer.</td>
-    <td width="33%" valign="top"><a href="#whats-going-on"><b>What's going on?</b></a><br>One button checks your Mac and tells you what to do.</td>
+    <td width="33%" valign="top"><a href="#ai-assistant"><b>AI assistant</b></a><br>Ask what a program, a process, a file or a connection is, and what it is for. Get a plain answer.</td>
+    <td width="33%" valign="top"><a href="#whats-going-on"><b>What's going on?</b></a><br>Your Mac acts strange. One button checks it and tells you what to do.</td>
     <td width="33%" valign="top"><a href="#network"><b>Network</b></a><br>See which app talks to the internet. Cut it off with one switch.</td>
   </tr>
   <tr>
@@ -41,18 +41,18 @@
   </tr>
   <tr>
     <td width="33%" valign="top"><a href="#performance"><b>Performance</b></a><br>Why your Mac is slow, and which app is responsible.</td>
-    <td width="33%" valign="top"><a href="#menu-bar"><b>Menu bar</b></a><br>CPU, GPU, memory, disk, network, heat, fans and more.</td>
-    <td width="33%" valign="top"><a href="#menu-bar"><b>Batteries</b></a><br>AirPods, mouse, keyboard, iPhone, iPad and Apple Watch.</td>
+    <td width="33%" valign="top"><a href="#menu-bar-stats"><b>Menu bar stats</b></a><br>CPU, GPU, memory, disk, network, heat, fans and more. Click one to see which app is behind it.</td>
+    <td width="33%" valign="top"><a href="#hide-menu-bar-icons"><b>Hide menu bar icons</b></a><br>Too many icons at the top of your screen? Hide the ones you choose, as with Bartender. One click shows them.</td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><a href="#menu-bar"><b>Hidden icons</b></a><br>Put the menu bar icons you do not need under the eye.</td>
+    <td width="33%" valign="top"><a href="#menu-bar-stats"><b>Batteries</b></a><br>AirPods and their case, mouse, keyboard, iPhone, iPad and Apple Watch, in the menu bar.</td>
     <td width="33%" valign="top"><a href="#cleanup"><b>Cleanup</b></a><br>Leftovers, caches, duplicates and large files, to the Trash.</td>
     <td width="33%" valign="top"><a href="#uninstaller"><b>Uninstaller</b></a><br>Remove several apps at once, with what they left behind.</td>
   </tr>
   <tr>
     <td width="33%" valign="top"><a href="#disk-history"><b>Disk history</b></a><br>What took your space, day by day.</td>
     <td width="33%" valign="top"><a href="#for-developers"><b>For developers</b></a><br>Old Xcode builds, archives, simulators and device files.</td>
-    <td width="33%" valign="top"><a href="#freeze-the-scene"><b>Freeze the scene</b></a><br>A doubt? Keep a full picture of this moment.</td>
+    <td width="33%" valign="top"><a href="#freeze-the-scene"><b>Freeze the scene</b></a><br>You think something got in? Keep a full picture of your Mac at this moment.</td>
   </tr>
 </table>
 
@@ -79,7 +79,9 @@ macOS runs hundreds of programs you never opened: `mds_stores`, `trustd`, `Windo
   <img src="images/assistant.png" width="900" alt="Vigyl assistant answering the question: my Mac is slow and I see mds_stores, is it a virus?">
 </p>
 
-Write your question in your own words, or right click almost any line in Vigyl and choose **Explain**: a program, a connection, a file, a setting, an alert, a folder. Every answer says where it comes from:
+Your Mac runs hundreds of processes, with names like `mds_stores` or `trustd`. When you see one you do not know, right click it in Vigyl and choose **Explain**. You learn what it is, what it is for, where it comes from, and whether you have anything to do.
+
+It works on almost every line of the app: a process, a connection, a file, a setting, an alert, a folder. You can also write your question in your own words. Every answer says where it comes from:
 
 - **Measured by Vigyl**: a fact read on your Mac, such as the signature, the location, the parent program or the network use. You get this part even without any AI.
 - **Said by a model, not measured**: the explanation written by the AI.
@@ -125,7 +127,7 @@ Each program or archive you download is checked on its own. You can also drop an
 ## Fake commands (ClickFix)
 
 <p align="center">
-  <img src="images/alert.png" width="380" alt="Alert: suspicious command copied, with the hidden command shown">
+  <img src="images/alert.png" width="820" alt="Alert: suspicious command copied, with the hidden command shown">
 </p>
 
 A common attack today is a web page that asks you to copy a command and paste it into Terminal "to prove you are human". Vigyl recognizes the shape of these commands **when you copy, before you paste**. The eye in the menu bar turns red and shows you the real command. What you copy is never written to disk.
@@ -194,7 +196,7 @@ Processor, display, memory pressure and heat, with the app responsible.
 - **Memory**: who holds it, with Quit and Force Quit.
 - **Processes**: every program that runs, and which one started it.
 
-## Menu bar
+## Menu bar stats
 
 <p align="center">
   <img src="images/widgets.png" width="820" alt="Menu bar items and their panels: CPU, memory, network">
@@ -202,13 +204,21 @@ Processor, display, memory pressure and heat, with the app responsible.
 
 **Fifteen items to choose from**: CPU, GPU, memory, disk, network, temperature, fans, power, battery, accessories, uptime, microphone in use, connections cut today, apps heard for the first time, wallets. Click one to see which apps are behind it, and quit an app that is stuck. You choose the order, the colors, a number or a graph.
 
+**Batteries**: AirPods, each side and the case, mouse, keyboard, iPhone, iPad and Apple Watch.
+
+### Hide menu bar icons
+
 <p align="center">
   <img src="images/menu-bar.png" width="820" alt="Menu Bar page: icons to keep under the eye, then the items to choose">
 </p>
 
-**Batteries**: AirPods, each side and the case, mouse, keyboard, iPhone, iPad and Apple Watch.
+If you know Bartender or Ice, this is the same idea. Drag the icon of each app where you want it:
 
-**Hidden icons**: put the icons of other apps under the eye. One click shows them again, and they all come back if you quit Vigyl. It needs Full Disk Access.
+- **Menu bar**: it stays visible.
+- **Under the eye**: it is hidden, and waits in the panel of Vigyl's icon, the eye. Click it there to use it, or show all of them for a few seconds.
+- **Never**: it stays hidden.
+
+Vigyl uses the switch that macOS has for each app, so it does not need to record your screen. The icons under the eye come back when you quit Vigyl. It needs Full Disk Access, and it does not change the order of the icons: macOS does that, with ⌘ and drag.
 
 ## Cleanup
 
@@ -256,7 +266,7 @@ You think something got in? One button keeps a disk snapshot and writes a case f
 
 Vigyl is signed with a Developer ID and notarized by Apple. It is in English and French. When a new version is out, it offers it: right click on the eye, then Update.
 
-**This is an early version.** It has been used every day on its author's Mac, and on few others so far. If something looks wrong, or if you have an idea, open **Feedback**, next to Settings. You write to the developer directly, and the answer arrives in the app. You can also [open an issue](../../issues/new/choose).
+**This is an early version.** It has been used every day on its author's Mac, and on few others so far. If something looks wrong, or if you have an idea, open **Help**, next to Settings: there is a page to report a problem, and one for ideas. You write to the developer directly, and the answer arrives in the app. You can also [open an issue](../../issues/new/choose).
 
 ## Privacy
 
@@ -265,7 +275,7 @@ Vigyl is signed with a Developer ID and notarized by Apple. It is in English and
   - the online AI you connect, off until you set it up;
   - the fingerprint lookups of Virus Scan, off until you add a key;
   - once a day, it asks GitHub for the number of the latest version. You can turn that off in Settings;
-  - Feedback, through Apple's iCloud. If you never open that page, Vigyl never contacts iCloud.
+  - the pages Report a problem and Ideas, in Help, through Apple's iCloud. If you never open them, Vigyl never contacts iCloud.
 - **Reports are private**: only you and the developer can read them. The technical log that comes with a report leaves out your name, your files and the sites your apps talk to, and a switch leaves it out completely. Ideas are public.
 - **API keys** are kept in the macOS Keychain.
 - **Vigyl never asks for your password.** A window that does so in its name is not Vigyl. When you uninstall an app that belongs to the system, the Finder asks for it, in its own name, and Vigyl never sees it.
@@ -284,7 +294,7 @@ The extension that uses it is included, and still being tested: today, the featu
 
 ## Similar apps
 
-If you use or look for one of these, Vigyl covers a part of what they do, in one app: [LuLu](https://github.com/objective-see/LuLu) or Little Snitch for connections, [Stats](https://github.com/exelban/stats) or iStat Menus for the menu bar, [Pearcleaner](https://github.com/alienator88/Pearcleaner) or CleanMyMac for cleanup. Each of them goes further in its own field. Vigyl is not affiliated with any of them.
+If you use or look for one of these, Vigyl covers a part of what they do, in one app: [LuLu](https://github.com/objective-see/LuLu) or Little Snitch for connections, [Stats](https://github.com/exelban/stats) or iStat Menus for the menu bar stats, Bartender or [Ice](https://github.com/jordanbaird/Ice) for hidden icons, [Pearcleaner](https://github.com/alienator88/Pearcleaner) or CleanMyMac for cleanup. Each of them goes further in its own field. Vigyl is not affiliated with any of them.
 
 ## Build it yourself
 
@@ -292,7 +302,7 @@ Swift, SwiftUI, Xcode 27. See [CONTRIBUTING.md](CONTRIBUTING.md). The code and i
 
 ## Other apps by the same developer
 
-[Remote Desktop](https://apps.apple.com/app/id6825457720) · [NabuKey](https://apps.apple.com/app/id6807318805) · [Silim](https://apps.apple.com/app/id6804481963) · [Plasma Ball](https://apps.apple.com/app/id6807157622) · [Calib](https://apps.apple.com/app/id6832501235) · [Synapsdex](https://chromewebstore.google.com/detail/synapsdex/dlbcdaecibhalkjebnjoaklfmakjfoml) · [emmgr.dev](https://emmgr.dev/apps)
+[Gramatix](https://github.com/emmgr23/Gramatix) (open source) · [Eko](https://github.com/emmgr23/Eko) (open source) · [Remote Desktop](https://apps.apple.com/app/id6825457720) · [NabuKey](https://apps.apple.com/app/id6807318805) · [Silim](https://apps.apple.com/app/id6804481963) · [Plasma Ball](https://apps.apple.com/app/id6807157622) · [Calib](https://apps.apple.com/app/id6832501235) · [Synapsdex](https://chromewebstore.google.com/detail/synapsdex/dlbcdaecibhalkjebnjoaklfmakjfoml) · [emmgr.dev](https://emmgr.dev/apps)
 
 ## License
 

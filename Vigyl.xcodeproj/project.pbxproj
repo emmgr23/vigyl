@@ -453,6 +453,9 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Quand tu désinstalles une app qui appartient au système, Vigyl demande au Finder de la mettre à la corbeille. Le Finder te demande ton mot de passe ou Touch ID, Vigyl ne le voit jamais.";
+				INFOPLIST_KEY_NSDesktopFolderUsageDescription = "Vigyl regarde les fichiers qui arrivent sur le Bureau, et ce qui prend de la place.";
+				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "Vigyl regarde les fichiers qui arrivent dans Documents, et ce qui prend de la place.";
+				INFOPLIST_KEY_NSDownloadsFolderUsageDescription = "Vigyl vérifie les programmes que tu télécharges. Seule leur empreinte peut sortir de ton Mac.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSSystemExtensionUsageDescription = "Vigyl installe son extension réseau, qui regarde les connexions de tes applications et les écrit dans ton journal. Elle ne coupe jamais une connexion tant que tu ne l'as pas décidé.";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -463,7 +466,7 @@
 					"$(inherited)",
 					"$(SRCROOT)/Dependances/YaraX",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				OTHER_CODE_SIGN_FLAGS = "--timestamp";
 				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -497,6 +500,9 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Quand tu désinstalles une app qui appartient au système, Vigyl demande au Finder de la mettre à la corbeille. Le Finder te demande ton mot de passe ou Touch ID, Vigyl ne le voit jamais.";
+				INFOPLIST_KEY_NSDesktopFolderUsageDescription = "Vigyl regarde les fichiers qui arrivent sur le Bureau, et ce qui prend de la place.";
+				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "Vigyl regarde les fichiers qui arrivent dans Documents, et ce qui prend de la place.";
+				INFOPLIST_KEY_NSDownloadsFolderUsageDescription = "Vigyl vérifie les programmes que tu télécharges. Seule leur empreinte peut sortir de ton Mac.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSSystemExtensionUsageDescription = "Vigyl installe son extension réseau, qui regarde les connexions de tes applications et les écrit dans ton journal. Elle ne coupe jamais une connexion tant que tu ne l'as pas décidé.";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -507,7 +513,7 @@
 					"$(inherited)",
 					"$(SRCROOT)/Dependances/YaraX",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				OTHER_CODE_SIGN_FLAGS = "--timestamp";
 				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -543,7 +549,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				OTHER_CODE_SIGN_FLAGS = "--timestamp";
 				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl.Narc;
 				PRODUCT_NAME = com.emm.Vigyl.Narc;
@@ -577,7 +583,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				OTHER_CODE_SIGN_FLAGS = "--timestamp";
 				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl.Narc;
 				PRODUCT_NAME = com.emm.Vigyl.Narc;
@@ -611,7 +617,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				OTHER_CODE_SIGN_FLAGS = "--timestamp";
 				OTHER_LDFLAGS = "-lbsm";
 				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl.Veille;
@@ -646,7 +652,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				OTHER_CODE_SIGN_FLAGS = "--timestamp";
 				OTHER_LDFLAGS = "-lbsm";
 				PRODUCT_BUNDLE_IDENTIFIER = com.emm.Vigyl.Veille;

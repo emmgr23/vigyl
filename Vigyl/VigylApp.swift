@@ -26,6 +26,8 @@ struct VigylApp: App {
     private static var éveil: (any NSObjectProtocol)?
 
     init() {
+        // LA BARRE DE DÉFILEMENT DISCRÈTE, avant la première vue (voir `DéfilementDiscret`).
+        DéfilementDiscret.pose()
         // Démarre au lancement, pas à la première ouverture d'une fenêtre : le battement
         // doit exister dès que l'app existe, sinon le journal a un trou à chaque session.
         let v = Vigie()
@@ -94,6 +96,17 @@ struct VigylApp: App {
         // La zone du haut reste attrapable à la souris pour déplacer la fenêtre : macOS la garde,
         // même invisible, partout où le contenu ne prend pas le clic.
         .windowStyle(.hiddenTitleBar)
+        .commands {
+            // LE MENU AIDE DE macOS mène au guide. Sans ça, il disait « Aucune aide n'est disponible pour Vigyl ».
+            CommandGroup(replacing: .help) {
+                Button("Guide de Vigyl") {
+                    GuideDeVigyl.partagé.page = .accueil
+                    vigie.rubriqueDemandée = Rubrique.guide.rawValue
+                    OuvreurDeFenêtres.partagé.ouvre(FenêtrePrincipale.identifiant)
+                }
+                .keyboardShortcut("?", modifiers: .command)
+            }
+        }
     }
 }
 
@@ -118,7 +131,7 @@ struct IcôneDeLaBarre: View {
     static let demiPériode: Duration = .milliseconds(600)
 
     var body: some View {
-        ŒilDeLaBarre(alerte: vigie.nombreDAlertesGraves > 0, miseÀJour: MiseÀJour.partagé.disponible)
+        ŒilDeLaBarre(alerte: vigie.nombreDAlertesGraves > 0 || GuideDeVigyl.partagé.œilClignote, miseÀJour: MiseÀJour.partagé.disponible)
     }
 }
 

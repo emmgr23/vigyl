@@ -18,7 +18,7 @@ struct VueConnexions: View {
     @State private var refus: String?
 
     var body: some View {
-        ScrollView {
+        CorpsDeRéglages(titre: Rubrique.connexions.titre, phrase: String(localized: "Les modèles qui répondent dans l'assistant. Vigyl n'en a besoin d'aucun pour surveiller.", comment: "Page des Réglages, sous le titre")) {
             VStack(alignment: .leading, spacing: 24) {
                 if let e = magasin.erreur {
                     Label("Tes connexions n'ont pas toutes pu être lues ou écrites : \(e)",
@@ -46,7 +46,6 @@ struct VueConnexions: View {
 
                 catalogue
             }
-            .padding(20)
         }
         .sheet(item: $enÉdition) { c in
             FeuilleConnexion(connexion: c, estNouvelle: false).environment(magasin)
@@ -60,55 +59,46 @@ struct VueConnexions: View {
 
     private var ancrage: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Aucune connexion. C'est le réglage par défaut, et c'est voulu.", systemImage: "circle.slash")
+            Text("Aucune API connectée").font(.headline)
+            Text("Choisis un service ci-dessous. Vigyl ouvre sa page pour créer ta clé, tu la colles ici, et l'assistant peut répondre.")
                 .font(.callout)
-            Text("Sans modèle, Vigyl détecte exactement pareil : il explique moins bien, il ne voit pas moins. Une app de sécurité qui exigerait un service tiers aurait un capteur aveugle dès l'installation.")
-                .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Un modèle branché ici EXPLIQUE, PROPOSE et TRADUIT. Il ne décide jamais : sa sortie n'est que du texte affiché, à côté des faits mesurés et jamais mélangée avec eux.")
+            Text("Sans modèle, Vigyl détecte exactement pareil. Un modèle explique, il ne décide jamais.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.3), in: .rect(cornerRadius: 12))
+        .surfaceDeCarte()
     }
 
     // MARK: Le catalogue
 
     private var catalogue: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Ajouter une connexion").font(.headline)
-            Text("Ce sont des raccourcis de saisie, pas des dépendances. Vigyl ne parle à aucun de ces services tant que tu n'as pas créé la connexion et saisi ta clé toi-même.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        BlocDeRéglages(titre: String(localized: "Ajouter une connexion", comment: "Modèles IA"),
+                       note: String(localized: "Ce sont des raccourcis de saisie, pas des dépendances. Vigyl ne parle à aucun de ces services tant que tu n'as pas créé la connexion et saisi ta clé toi-même.", comment: "Modèles IA")) {
             ForEach(FournisseurIA.allCases) { f in
-                Button {
-                    enCréation = .nouvelle(f)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: f.symbole)
-                            .font(.title3).frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(f.nom).font(.callout.weight(.medium))
-                                Text(f.étiquette)
-                                    .font(.caption2)
-                                    .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(.quaternary, in: .capsule)
+                if f != FournisseurIA.allCases.first { LiseréDeLigne(retrait: 60) }
+                Button { enCréation = .nouvelle(f) } label: {
+                    HStack(spacing: 14) {
+                        CarréTeinté(symbole: f.symbole, couleur: Thème.texteSecondaire, côté: 32)
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 7) {
+                                Text(f.nom).font(.system(size: 14, weight: .semibold)).foregroundStyle(Thème.texte)
+                                Text(f.étiquette).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Thème.texteSecondaire)
+                                    .padding(.horizontal, 6).padding(.vertical, 2).background(Color.primary.opacity(0.08), in: .capsule)
                             }
-                            Text(f.sousTitre).font(.caption).foregroundStyle(.secondary)
+                            Text(f.sousTitre).font(.system(size: 12.5)).foregroundStyle(Thème.texteSecondaire).multilineTextAlignment(.leading)
                         }
-                        Spacer()
-                        Image(systemName: "plus").foregroundStyle(.secondary)
+                        Spacer(minLength: 12)
+                        Image(systemName: "plus").font(.system(size: 13, weight: .medium)).foregroundStyle(Thème.texteSecondaire)
                     }
-                    .contentShape(.rect)
-                    .padding(12)
+                    .padding(.horizontal, 14).padding(.vertical, 11).contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .background(.quaternary.opacity(0.25), in: .rect(cornerRadius: 10))
+                .buttonStyle(.ligneDuPanneau)
             }
         }
+        .repère("modeles.ajouter")
     }
 
     private func supprime(_ c: ConnexionIA) {
@@ -193,7 +183,7 @@ private struct CarteConnexion: View {
             piedDePage
         }
         .padding(16)
-        .background(.quaternary.opacity(0.25), in: .rect(cornerRadius: 12))
+        .surfaceDeCarte()
     }
 
     private var entête: some View {
@@ -217,9 +207,9 @@ private struct CarteConnexion: View {
             Button(connexion.active ? "Active" : "Connecter", action: basculer)
                 .buttonStyle(connexion.active ? AnyButtonStyle(.glassProminent) : AnyButtonStyle(.glass))
                 .controlSize(.small)
-            Button(action: modifier) { Image(systemName: "pencil") }
+            Button(action: modifier) { Image(systemName: "pencil").frame(width: 14, height: 14) }
                 .buttonStyle(.glass).controlSize(.small)
-            Button(role: .destructive, action: supprimer) { Image(systemName: "trash") }
+            Button(role: .destructive, action: supprimer) { Image(systemName: "trash").frame(width: 14, height: 14) }
                 .buttonStyle(.glass).controlSize(.small)
         }
     }

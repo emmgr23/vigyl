@@ -89,26 +89,22 @@ struct CarteDeMiseÀJour: View {
     }
 }
 
-/// La recherche, dans les Réglages : la version, le bouton, et ce que Vigyl demande à GitHub, dit en clair.
+/// La recherche, dans les Réglages : la version installée, et si Vigyl cherche tout seul.
 struct RéglageDesMisesÀJour: View {
     private var m: MiseÀJour { .partagé }
+    static var version: String { let i = Bundle.main.infoDictionary; return "\(i?["CFBundleShortVersionString"] as? String ?? "?") (\(i?["CFBundleVersion"] as? String ?? "?"))" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            CarteDeMiseÀJour()
-            HStack(alignment: .top, spacing: 16) {
-                Image(systemName: "arrow.down.circle").foregroundStyle(.secondary).frame(width: 22)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Chercher une nouvelle version chaque jour")
-                    Text(m.réponse ?? String(localized: "Vigyl demande à GitHub le numéro de la dernière version, et n'envoie rien d'autre. Rien ne s'installe sans ton clic.", comment: "Mise à jour, réglage"))
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 12)
-                Button(m.recherche ? String(localized: "Recherche…", comment: "Mise à jour, bouton") : String(localized: "Chercher maintenant", comment: "Mise à jour, bouton")) { m.chercheMaintenant() }
-                    .buttonStyle(.glass).disabled(m.recherche)
-                Toggle("Chercher une nouvelle version chaque jour", isOn: Bindable(m).chaqueJour).labelsHidden().toggleStyle(.switch)
-            }
+        if m.état != .rien { CarteDeMiseÀJour().padding(14); LiseréDeLigne(retrait: 0) }
+        LigneDeRéglage(symbole: "arrow.down.circle", titre: String(localized: "Version \(Self.version)", comment: "Réglages, mise à jour ; un numéro de version"),
+                       // Le numéro ne change qu'à la publication : la date dit si la mise à jour est bien passée.
+                       détail: m.réponse ?? m.installée.map { String(localized: "compilée le \($0.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Langue.locale)))", comment: "Fiche de Vigyl, à côté du numéro de version ; une date") }) {
+            Button(m.recherche ? String(localized: "Recherche…", comment: "Mise à jour, bouton") : String(localized: "Chercher maintenant", comment: "Mise à jour, bouton")) { m.chercheMaintenant() }
+                .buttonStyle(.neutrePetit).fixedSize().disabled(m.recherche)
         }
-        .padding(.vertical, 4)
+        LiseréDeLigne(retrait: 60)
+        LigneDeRéglage(symbole: "calendar", titre: String(localized: "Chercher une nouvelle version chaque jour", comment: "Réglages, mise à jour")) {
+            Toggle("Chercher une nouvelle version chaque jour", isOn: Bindable(m).chaqueJour).labelsHidden().toggleStyle(.switch).controlSize(.small)
+        }
     }
 }

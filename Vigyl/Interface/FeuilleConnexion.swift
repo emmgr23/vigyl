@@ -66,6 +66,10 @@ struct FeuilleConnexion: View {
                             .foregroundStyle(.secondary)
                             .help(cléVisible ? String(localized: "Masquer la clé", comment: "Texte de Vigyl") : String(localized: "Afficher la clé", comment: "Texte de Vigyl"))
                         }
+                        if let page = connexion.fournisseur.pageDesClés, clé.isEmpty, !cléDéjàEnregistrée {
+                            Link(destination: page) { Label("Créer une clé \(connexion.fournisseur.nom)", systemImage: "arrow.up.right.square") }
+                                .font(.callout).help(page.absoluteString)
+                        }
                         if let étatClé {
                             Text(étatClé).font(.caption).foregroundStyle(.secondary)
                         }
@@ -158,18 +162,32 @@ struct FeuilleConnexion: View {
             .formStyle(.grouped)
 
             HStack {
+                // Le bouton éteint dit pourquoi. Avant, une connexion se créait sans clé ni modèle, et ne répondait jamais.
+                if !manque.isEmpty {
+                    Text("Il manque : \(manque.formatted(.list(type: .and)))").font(.callout).foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Annuler") { ferme() }
                     .buttonStyle(.glass)
                 Button(estNouvelle ? "Créer" : "Enregistrer") { enregistre() }
                     .buttonStyle(.glassProminent)
-                    .disabled(connexion.nom.trimmingCharacters(in: .whitespaces).isEmpty
-                              || connexion.urlAPI.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!manque.isEmpty)
             }
             .padding(20)
         }
         .frame(width: 560, height: 620)
         .onAppear { relitLaClé() }
+    }
+
+    private var manque: [String] {
+        func vide(_ t: String) -> Bool { t.trimmingCharacters(in: .whitespaces).isEmpty }
+        var l: [String] = []
+        if vide(connexion.nom) { l.append(String(localized: "le nom", comment: "Ce qui manque à une connexion, dans une liste")) }
+        if vide(connexion.urlAPI) { l.append(String(localized: "l'adresse", comment: "Ce qui manque à une connexion, dans une liste")) }
+        // Une ancienne connexion incomplète reste modifiable, un champ à la fois.
+        if estNouvelle, connexion.besoinDeClé, vide(clé) { l.append(String(localized: "la clé", comment: "Ce qui manque à une connexion, dans une liste")) }
+        if estNouvelle, vide(connexion.modèle) { l.append(String(localized: "le modèle", comment: "Ce qui manque à une connexion, dans une liste")) }
+        return l
     }
 
     private func relitLaClé() {
@@ -229,6 +247,9 @@ struct FeuilleConnexion: View {
         do {
             if estNouvelle {
                 try magasin.ajoute(c, clé: clé)
+                // LA PREMIÈRE S'ALLUME SEULE : créer puis chercher « Connecter » sur une autre carte, personne ne le devine. Rien
+                // ne part pour autant : un modèle ne reçoit que ce qu'on lui envoie d'un clic (D12).
+                if magasin.connexionsActives.isEmpty { magasin.bascule(c) }
             } else {
                 try magasin.modifie(c, clé: clé.isEmpty ? nil : clé)
             }

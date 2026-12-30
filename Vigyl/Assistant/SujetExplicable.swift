@@ -179,7 +179,7 @@ nonisolated enum DictionnaireInterface {
                         texte: String(localized: "Chaque ligne du journal porte l'empreinte de la précédente. Une ligne effacée ou modifiée casse la chaîne, et Vigyl dit laquelle. On ne vise pas l'inviolable, on vise l'irréfutable.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
                         décision: "D9"),
         "quarantaine": .init(titre: String(localized: "La quarantaine", comment: "Titre d'une fiche de l'assistant"),
-                             texte: String(localized: "Neutraliser ne veut jamais dire supprimer. L'élément est déplacé ici avec un manifeste qui garde son chemin d'origine, et Restaurer le remet exactement où il était. L'opération de suppression n'existe pas dans Vigyl.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
+                             texte: String(localized: "Neutraliser ne veut jamais dire supprimer. L'élément est déplacé ici avec un manifeste qui garde son chemin d'origine, et Restaurer le remet exactement où il était. Vigyl n'efface jamais rien de lui même.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
                              décision: "D23"),
         "battement": .init(titre: String(localized: "Le battement", comment: "Titre d'une fiche de l'assistant"),
                            texte: String(localized: "Vigyl écrit une ligne toutes les 10 secondes. Au redémarrage il constate le trou et le date. Ce n'est pas le battement qui compte, c'est le trou.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
@@ -187,7 +187,7 @@ nonisolated enum DictionnaireInterface {
 
         // Capteurs
         "capteur.1": .init(titre: String(localized: "Capteur 1, Presse-papiers", comment: "Titre d'une fiche de l'assistant"),
-                           texte: String(localized: "Presse-papiers, inactivité, app au premier plan, naissance et lignée des processus, fenêtres à l'écran. Il vise le geste avant la touche Entrée. Aujourd'hui il lit le presse-papiers ; le reste est à construire.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
+                           texte: String(localized: "Presse-papiers, inactivité, app au premier plan, naissance et lignée des processus, fenêtres à l'écran. Il vise le geste avant la touche Entrée : une commande dangereuse se reconnaît quand tu la copies, pas après.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
                            décision: "D19"),
         "capteur.2": .init(titre: String(localized: "Capteur 2, Exécution auto", comment: "Titre d'une fiche de l'assistant"),
                            texte: String(localized: "Les fichiers qu'un outil exécute à l'ouverture ou à l'installation, sans te demander : configurations MCP, hooks d'agent, tâches d'éditeur, scripts d'installation, configuration Git. Le vecteur est la classe de fichier, pas un fichier précis.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
@@ -218,8 +218,8 @@ nonisolated enum DictionnaireInterface {
         "bouton.lecturedétaillée": .init(titre: String(localized: "Lire les éléments d'ouverture", comment: "Titre d'une fiche de l'assistant"),
                                          texte: String(localized: "Lance l'outil sfltool d'Apple une fois. macOS demandera une autorisation d'administrateur, c'est sa boîte à lui, pas celle de Vigyl, qui ne demande jamais de mot de passe. C'est pourquoi cette lecture n'est jamais périodique.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
                                          décision: "D4"),
-        "droit.accessibilité": .init(titre: String(localized: "Accessibilité, un droit que Vigyl ne demande pas", comment: "Titre d'une fiche de l'assistant"),
-                                     texte: String(localized: "L'autorisation Accessibilité laisse un processus poster des événements clavier et souris comme s'ils venaient de toi. Un événement posté par un processus qui la détient remet à zéro les deux sources d'inactivité de macOS, 28 secondes tombées à 0,5. Le signal d'intention de Vigyl est donc falsifiable par un tel processus. Vigyl n'en a aucun besoin.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
+        "droit.accessibilité": .init(titre: String(localized: "L'autorisation Accessibilité", comment: "Titre d'une fiche de l'assistant"),
+                                     texte: String(localized: "L'autorisation Accessibilité laisse un processus poster des événements clavier et souris comme s'ils venaient de toi. Un événement posté par un processus qui la détient remet à zéro les deux sources d'inactivité de macOS, 28 secondes tombées à 0,5. Le signal d'intention de Vigyl est donc falsifiable par un tel processus. Vigyl ne s'en sert que pour une chose : ouvrir le menu d'une icône rangée quand tu la cliques sous l'œil. Aucun capteur n'en a besoin, et Vigyl ne la demande jamais tout seul.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
                                      décision: "D7"),
         // Rubrique Narc, D61 du 18 septembre 2026 : rien à l'écran sans explication.
         "narc.correspondant": .init(titre: String(localized: "Un correspondant", comment: "Titre d'une fiche de l'assistant"),
@@ -236,8 +236,8 @@ nonisolated enum DictionnaireInterface {
                                  texte: String(localized: "Les connexions par lesquelles cette application cherche des appareils autour d'elle, imprimantes, téléviseurs, iPhone, haut parleurs. Elles ne sortent pas de chez toi : les adresses commencent par 192.168 ou fe80, et le port 5353 est celui de Bonjour, le protocole de découverte d'Apple. Repliées parce qu'elles noient la liste sans rien apprendre sur ce que l'application envoie dehors.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
                                  décision: "D60"),
 
-        "shield.revue": .init(titre: String(localized: "La revue de la ligne de base", comment: "Titre d'une fiche de l'assistant"),
-                             texte: String(localized: "Le capteur Démarrage te dit ce qui a CHANGÉ depuis le jour où il a posé sa ligne de base. Tout ce qui existait déjà ce jour-là est entré dans « connu » sans un mot, et y reste pour toujours : un Mac qui avait déjà un problème le jour de l'installation de Vigyl garde ce problème en silence. Cette revue montre ce que cette règle a rangé, pour les trois seuls emplacements qui s'exécutent en root ou pour tous les comptes de la machine : les démons, les agents système et les extensions système. Elle affiche le programme lancé, qui l'a signé, et la date du FICHIER, pas celle de la ligne de base, parce que c'est la seule qui dit quand la chose a vraiment été posée. Elle ne rend aucun verdict : une signature valable dit qui a fait un programme, pas si tu l'as voulu. « C'est moi » sort la ligne de la revue ; elle reste dans l'inventaire et dans le journal, et tout changement futur la fera sonner comme les autres.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
+        "shield.revue": .init(titre: String(localized: "Déjà là avant Vigyl", comment: "Titre d'une fiche de l'assistant"),
+                             texte: String(localized: "Le capteur Démarrage te dit ce qui a CHANGÉ depuis le premier jour de Vigyl sur ce Mac. Tout ce qui existait déjà ce jour-là est entré dans « connu » sans un mot, et y reste pour toujours : un Mac qui avait déjà un problème le jour de l'installation de Vigyl garde ce problème en silence. Cette revue montre ce que cette règle a rangé, pour les trois seuls emplacements qui s'exécutent en root ou pour tous les comptes de la machine : les démons, les agents système et les extensions système. Elle affiche le programme lancé, qui l'a signé, et la date du FICHIER, parce que c'est la seule qui dit quand la chose a vraiment été posée. Elle ne rend aucun verdict : une signature valable dit qui a fait un programme, pas si tu l'as voulu. « C'est moi » sort la ligne de la revue ; elle reste dans l'inventaire et dans le journal, et tout changement futur la fera sonner comme les autres.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
                              décision: "D70"),
 
         "narc.sansnom": .init(titre: String(localized: "Les programmes sans identifiant de paquet", comment: "Titre d'une fiche de l'assistant"),
@@ -321,7 +321,7 @@ nonisolated enum DictionnaireInterface {
                                       décision: "D17"),
 
         "barre.rubriques": .init(titre: String(localized: "La barre des rubriques", comment: "Titre d'une fiche de l'assistant"),
-                                texte: String(localized: "Les pages de Vigyl, en haut, dans une capsule. Celle qui a un fond clair est celle que tu regardes. Les deux traits fins séparent trois familles : la vue d'ensemble, ce que Vigyl surveille ou mesure, puis les réglages. Quand la fenêtre est étroite, il ne reste que les icônes ; pose la souris sur l'une d'elles pour lire son nom. Plusieurs pages ont des onglets en haut : Sécurité, Performance, Alertes et Réglages.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
+                                texte: String(localized: "Les pages de Vigyl, en haut, dans une capsule. Celle qui a un fond clair est celle que tu regardes. Les deux traits fins séparent trois familles : la vue d'ensemble, ce que Vigyl surveille ou mesure, puis les réglages. Quand la fenêtre est étroite, il ne reste que les icônes ; pose la souris sur l'une d'elles pour lire son nom. Plusieurs pages ont des onglets en haut : Sécurité, Performance, Alertes et Aide. Réglages a son menu à gauche.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
                                 décision: "D65"),
 
         "réglage.paroleapple": .init(titre: String(localized: "Les binaires d'Apple et la première parole", comment: "Titre d'une fiche de l'assistant"),
@@ -346,7 +346,7 @@ nonisolated enum DictionnaireInterface {
                              texte: String(localized: "Ce que fait l'app, ligne par ligne, à coller tel quel dans un rapport. Live montre ce qui s'écrit maintenant, Aujourd'hui tout le fichier du jour, et les jours passés restent lisibles sur le disque. Effacer ne vide que Live. Copier met les lignes affichées dans le presse-papiers, pour que les mêmes lignes n'aient jamais à être redonnées deux fois. Ce log n'est pas le journal chaîné : il sert à comprendre l'app, pas à prouver un fait.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
                              décision: nil),
         "rubrique.réglages": .init(titre: String(localized: "Les réglages", comment: "Titre d'une fiche de l'assistant"),
-                                  texte: String(localized: "La langue de Vigyl, la lecture détaillée des éléments d'ouverture, et le niveau de chaque genre de notification. Aucun réglage ne touche à ce que Vigyl MESURE : éteindre une notification ne fait perdre aucun fait, la ligne part au journal chaîné et la rubrique affiche l'élément. Plusieurs lignes ont leur propre explication au clic droit.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
+                                  texte: String(localized: "Un menu à gauche, une page par sujet : l'ouverture et la langue, les autorisations de macOS, les notifications, les modèles d'IA. Les autres apps du développeur sont à droite. Aucun réglage ne touche à ce que Vigyl MESURE : éteindre une notification ne fait perdre aucun fait, la ligne part au journal chaîné et la rubrique affiche l'élément. Plusieurs lignes ont leur propre explication au clic droit.", comment: "Explication d'une fiche de l'assistant, ecrite dans Vigyl et jamais par un modele"),
                                   décision: nil),
 
         "réglage.lecturedétaillée": .init(titre: String(localized: "Lecture détaillée des éléments d'ouverture", comment: "Titre d'une fiche de l'assistant"),
@@ -354,5 +354,11 @@ nonisolated enum DictionnaireInterface {
                                           décision: "D4"),
     ]
 
-    static func entrée(_ clé: String) -> Entrée? { entrées[clé] }
+    /// UNE PAGE SANS FICHE À ELLE LA TIRE DE SON CHAPITRE DU GUIDE : « guide.crypto » donne le titre du chapitre et, pour chaque
+    /// article, sa réponse. Le même texte aux deux endroits, donc il n'y en a qu'un à tenir à jour.
+    @MainActor static func entrée(_ clé: String) -> Entrée? {
+        if let e = entrées[clé] { return e }
+        guard clé.hasPrefix("guide."), let c = ChapitreDuGuide.tous.first(where: { $0.id == clé.dropFirst(6) }) else { return nil }
+        return Entrée(titre: c.titre, texte: c.articles.map { "\($0.titre)\n\($0.réponse)" }.joined(separator: "\n\n"))
+    }
 }

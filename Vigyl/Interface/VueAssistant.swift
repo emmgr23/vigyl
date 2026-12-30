@@ -100,6 +100,7 @@ struct VueAssistant: View {
                     }
                 }
             }
+            .éclairéParLeGuide("assistant.entete", rayon: 10)
             // Deux mots, et seulement quand ils ont un effet, c'est à dire quand un sujet est ouvert (30 septembre 2026).
             if assistant.carteAffichée != nil {
                 HStack(spacing: 2) {
@@ -176,13 +177,13 @@ struct VueAssistant: View {
                     if e != nil { withAnimation(.snappy) { défilement.scrollTo("bas", anchor: .bottom) } }
                 }
             }
-            saisie
+            if connexions.connexionsActives.isEmpty { sansModèle.éclairéParLeGuide("assistant.champ", rayon: 18) } else { saisie }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard let u = urls.first(where: \.isFileURL) else { return false }
+            guard !connexions.connexionsActives.isEmpty, let u = urls.first(where: \.isFileURL) else { return false }
             Task { await assistant.joins(u) }
             return true
-        } isTargeted: { survolDuDépôt = $0 }
+        } isTargeted: { survolDuDépôt = $0 && !connexions.connexionsActives.isEmpty }
         .overlay {
             if survolDuDépôt {
                 RoundedRectangle(cornerRadius: 12)
@@ -202,7 +203,9 @@ struct VueAssistant: View {
             Image(systemName: "sparkles").font(.system(size: 22, weight: .light)).foregroundStyle(Thème.texteTertiaire)
             VStack(alignment: .leading, spacing: 5) {
                 Text("Une question sur ton Mac ?").font(.system(size: 16, weight: .semibold)).foregroundStyle(Thème.texte)
-                Text("Écris la en bas, ou fais un clic droit sur n'importe quelle ligne de Vigyl, puis « Expliquer ».")
+                Text(connexions.connexionsActives.isEmpty
+                     ? String(localized: "Fais un clic droit sur n'importe quelle ligne de Vigyl, puis « Expliquer » : tu vois ce que Vigyl a mesuré.", comment: "Assistant, conversation vide et aucun modèle")
+                     : String(localized: "Écris la en bas, ou fais un clic droit sur n'importe quelle ligne de Vigyl, puis « Expliquer ».", comment: "Assistant, conversation vide"))
                     .font(.system(size: 13)).foregroundStyle(Thème.texteSecondaire).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -213,7 +216,8 @@ struct VueAssistant: View {
                     }
                 } label: { Label("Que se passe-t-il ?", systemImage: "stethoscope") }
                     .disabled(vigie.diagnosticEnCours)
-                Button(action: choisisUnFichier) { Label("Regarder un fichier", systemImage: "paperclip") }
+                // Lire un fichier demande un modèle ; « Que se passe-t-il ? » non.
+                if !connexions.connexionsActives.isEmpty { Button(action: choisisUnFichier) { Label("Regarder un fichier", systemImage: "paperclip") } }
             }
             .buttonStyle(.neutrePetit)
         }
@@ -297,6 +301,22 @@ struct VueAssistant: View {
 
     /// UNE SEULE FORME : le texte en haut, le trombone et l'envoi dessous. Le compte des messages est parti, personne ne s'en
     /// servait.
+    /// À LA PLACE DU CHAMP, TANT QU'AUCUN MODÈLE N'EST ALLUMÉ : une question écrite ici n'aurait eu personne pour y répondre.
+    private var sansModèle: some View {
+        HStack(spacing: 12) {
+            Text("Pour poser une question, connecte une API.").font(.system(size: 13)).foregroundStyle(Thème.texteSecondaire).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(String(localized: "Connecter une API", comment: "Assistant sans modèle, bouton")) {
+                assistant.attendUnModèle = true
+                vigie.rubriqueDemandée = Rubrique.connexions.rawValue
+            }
+            .buttonStyle(.neutrePetit).fixedSize()
+        }
+        .padding(14).background(Thème.carte, in: .rect(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Thème.liseréFort, lineWidth: 1))
+        .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 14)
+    }
+
     private var saisie: some View {
         let prête = !(question.trimmingCharacters(in: .whitespaces).isEmpty && assistant.pièceJointe == nil) && !assistant.réponseEnCours && !assistant.lecturePièceJointe
         return VStack(alignment: .leading, spacing: 8) {
@@ -305,6 +325,12 @@ struct VueAssistant: View {
                 .textFieldStyle(.plain).font(.system(size: 13.5))
                 .lineLimit(1...6)
                 .focused($écrit)
+                .onChange(of: assistant.questionProposée, initial: true) { _, q in
+                    guard let q else { return }
+                    assistant.questionProposée = nil
+                    question = q
+                    écrit = true
+                }
                 .onSubmit(envoie)
                 .padding(.horizontal, 2).padding(.top, 2)
             HStack(spacing: 8) {
@@ -333,6 +359,7 @@ struct VueAssistant: View {
         .background(Thème.carte, in: .rect(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(écrit ? Thème.bleu.opacity(0.45) : Thème.liseréFort, lineWidth: 1))
         .contentShape(.rect).onTapGesture { écrit = true }
+        .éclairéParLeGuide("assistant.champ", rayon: 18)
         .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 14)
     }
 
@@ -613,6 +640,14 @@ private struct CarteDuFilVue: View {
             } else if !carte.faits.isEmpty { faits }
             if !carte.gestes.isEmpty { gestes }
             if !carte.resteLocal { glose }
+            if let chemin = pageDuGuide {
+                Button {
+                    GuideDeVigyl.partagé.recherche = ""
+                    GuideDeVigyl.partagé.page = chemin
+                    vigie.rubriqueDemandée = Rubrique.guide.rawValue
+                } label: { Label("Ouvrir dans le guide", systemImage: "questionmark.circle") }
+                    .buttonStyle(.neutrePetit).padding(.top, 4)
+            }
         }
     }
 
@@ -692,6 +727,13 @@ private struct CarteDuFilVue: View {
         case .cocheDeNettoyage:
             break   // une case, pas un bouton : voir `gestes`
         }
+    }
+
+    /// La page du guide qui parle de cette fiche : l'article qui la déplie, ou le chapitre dont elle est tirée.
+    private var pageDuGuide: GuideDeVigyl.Page? {
+        guard case .élémentInterface(let clé) = carte.sujet else { return nil }
+        if clé.hasPrefix("guide.") { return .chapitre(String(clé.dropFirst(6))) }
+        return GuideDeVigyl.article(pourLaFiche: clé).map { .article($0.id) }
     }
 
     /// Un dossier ou un fichier : la question utile est « est ce que je peux l'effacer ».

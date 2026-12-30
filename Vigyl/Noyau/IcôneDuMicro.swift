@@ -78,7 +78,8 @@ import CoreMediaIO
             oreille = OreilleDuMicro { Task { @MainActor in await IcôneDuMicro.partagé.regarde() } }
             // Une app lancée pendant que l'icône est cachée n'est pas dans la liste des permises : elle y entre.
             if lancements == nil {
-                lancements = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { _ in
+                SuiviDesApps.démarre()
+                lancements = NotificationCenter.default.addObserver(forName: SuiviDesApps.changement, object: nil, queue: .main) { _ in
                     MainActor.assumeIsolated { let m = IcôneDuMicro.partagé; if m.cachée { m.demande() } }
                 }
             }

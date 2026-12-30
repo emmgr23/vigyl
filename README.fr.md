@@ -20,8 +20,8 @@
 
 <table>
   <tr>
-    <td width="33%" valign="top"><a href="#assistant-ia"><b>Assistant IA</b></a><br>Demande ce qu'est un programme, un fichier, une connexion. Il répond simplement.</td>
-    <td width="33%" valign="top"><a href="#que-se-passe-t-il-"><b>Que se passe-t-il ?</b></a><br>Un bouton examine ton Mac et te dit quoi faire.</td>
+    <td width="33%" valign="top"><a href="#assistant-ia"><b>Assistant IA</b></a><br>Demande ce qu'est un programme, un processus, un fichier ou une connexion, et à quoi ça sert. Il répond simplement.</td>
+    <td width="33%" valign="top"><a href="#que-se-passe-t-il-"><b>Que se passe-t-il ?</b></a><br>Ton Mac est bizarre. Un bouton l'examine et te dit quoi faire.</td>
     <td width="33%" valign="top"><a href="#réseau"><b>Réseau</b></a><br>Vois quelle app parle à internet. Un interrupteur la coupe.</td>
   </tr>
   <tr>
@@ -41,18 +41,18 @@
   </tr>
   <tr>
     <td width="33%" valign="top"><a href="#performance"><b>Performance</b></a><br>Pourquoi ton Mac rame, et quelle app en est la cause.</td>
-    <td width="33%" valign="top"><a href="#barre-de-menus"><b>Barre de menus</b></a><br>CPU, GPU, mémoire, disque, réseau, chaleur, ventilateurs et plus.</td>
-    <td width="33%" valign="top"><a href="#barre-de-menus"><b>Batteries</b></a><br>AirPods, souris, clavier, iPhone, iPad et Apple Watch.</td>
+    <td width="33%" valign="top"><a href="#mesures-dans-la-barre-de-menus"><b>Mesures dans la barre de menus</b></a><br>CPU, GPU, mémoire, disque, réseau, chaleur, ventilateurs et plus. Un clic montre quelle app est derrière.</td>
+    <td width="33%" valign="top"><a href="#cacher-des-icônes-de-la-barre-de-menus"><b>Cacher des icônes de la barre de menus</b></a><br>Trop d'icônes en haut de l'écran ? Cache celles que tu veux, comme avec Bartender. Un clic les montre.</td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><a href="#barre-de-menus"><b>Icônes rangées</b></a><br>Les icônes dont tu n'as pas besoin, rangées sous l'œil.</td>
+    <td width="33%" valign="top"><a href="#mesures-dans-la-barre-de-menus"><b>Batteries</b></a><br>AirPods et leur boîtier, souris, clavier, iPhone, iPad et Apple Watch, dans la barre de menus.</td>
     <td width="33%" valign="top"><a href="#nettoyer"><b>Nettoyer</b></a><br>Restes, caches, doublons et gros fichiers, à la corbeille.</td>
     <td width="33%" valign="top"><a href="#désinstaller"><b>Désinstaller</b></a><br>Plusieurs apps d'un coup, avec ce qu'elles ont laissé.</td>
   </tr>
   <tr>
     <td width="33%" valign="top"><a href="#historique-du-disque"><b>Historique du disque</b></a><br>Ce qui a pris ta place, jour par jour.</td>
     <td width="33%" valign="top"><a href="#pour-les-développeurs"><b>Pour les développeurs</b></a><br>Vieux builds d'Xcode, archives, simulateurs, fichiers d'appareils.</td>
-    <td width="33%" valign="top"><a href="#geler-la-scène"><b>Geler la scène</b></a><br>Un doute ? Garde une photo complète de cet instant.</td>
+    <td width="33%" valign="top"><a href="#geler-la-scène"><b>Geler la scène</b></a><br>Tu penses que quelque chose est entré ? Garde une photo complète de ton Mac à cet instant.</td>
   </tr>
 </table>
 
@@ -79,7 +79,9 @@ macOS fait tourner des centaines de programmes que tu n'as jamais ouverts : `mds
   <img src="images/assistant.png" width="900" alt="L'assistant répond : mon Mac rame et je vois mds_stores, est-ce un virus ?">
 </p>
 
-Écris ta question avec tes mots, ou fais un clic droit sur presque n'importe quelle ligne de Vigyl, puis **Expliquer** : un programme, une connexion, un fichier, un réglage, une alerte, un dossier. Chaque réponse dit d'où elle vient :
+Ton Mac fait tourner des centaines de processus, avec des noms comme `mds_stores` ou `trustd`. Quand tu en vois un que tu ne connais pas, fais un clic droit dessus dans Vigyl, puis **Expliquer**. Tu apprends ce que c'est, à quoi il sert, d'où il vient, et si tu as quelque chose à faire.
+
+Ça marche sur presque chaque ligne de l'app : un processus, une connexion, un fichier, un réglage, une alerte, un dossier. Tu peux aussi écrire ta question avec tes mots. Chaque réponse dit d'où elle vient :
 
 - **Mesuré par Vigyl** : un fait lu sur ton Mac, comme la signature, l'emplacement, le programme parent ou le réseau. Tu as cette partie même sans aucune IA.
 - **Dit par un modèle, pas mesuré** : l'explication écrite par l'IA.
@@ -125,7 +127,7 @@ Chaque programme ou archive que tu télécharges est vérifié tout seul. Tu peu
 ## Fausses commandes (ClickFix)
 
 <p align="center">
-  <img src="images/alert.png" width="380" alt="Alerte : commande suspecte copiée">
+  <img src="images/alert.png" width="820" alt="Alerte : commande suspecte copiée">
 </p>
 
 Une attaque courante : une page web te demande de copier une commande et de la coller dans le Terminal « pour prouver que tu es humain ». Vigyl reconnaît la forme de ces commandes **quand tu copies, avant que tu colles**. L'œil de la barre de menus devient rouge et te montre la vraie commande. Ce que tu copies n'est jamais écrit sur le disque.
@@ -194,7 +196,7 @@ Le processeur, l'affichage, la pression mémoire et la chaleur, avec l'app respo
 - **Mémoire** : qui la tient, avec Quitter et Forcer à quitter.
 - **Processus** : chaque programme qui tourne, et lequel l'a lancé.
 
-## Barre de menus
+## Mesures dans la barre de menus
 
 <p align="center">
   <img src="images/widgets.png" width="820" alt="Les widgets de la barre de menus">
@@ -202,13 +204,21 @@ Le processeur, l'affichage, la pression mémoire et la chaleur, avec l'app respo
 
 **Quinze widgets au choix** : CPU, GPU, mémoire, disque, réseau, température, ventilateurs, consommation, batterie, accessoires, temps depuis le démarrage, micro utilisé, connexions coupées aujourd'hui, apps entendues pour la première fois, portefeuilles. Un clic montre quelles apps sont derrière, et permet de quitter une app bloquée. Tu choisis l'ordre, les couleurs, un chiffre ou un graphique.
 
+**Batteries** : AirPods, chaque côté et le boîtier, souris, clavier, iPhone, iPad et Apple Watch.
+
+### Cacher des icônes de la barre de menus
+
 <p align="center">
   <img src="images/menu-bar.png" width="820" alt="La page Barre de menus">
 </p>
 
-**Batteries** : AirPods, chaque côté et le boîtier, souris, clavier, iPhone, iPad et Apple Watch.
+Si tu connais Bartender ou Ice, c'est la même idée. Glisse l'icône de chaque app où tu la veux :
 
-**Icônes rangées** : mets les icônes des autres apps sous l'œil. Un clic les montre, et elles reviennent toutes si tu quittes Vigyl. Il faut l'accès complet au disque.
+- **Barre de menus** : elle reste visible.
+- **Sous l'œil** : elle est cachée, et attend dans le panneau de l'icône de Vigyl, l'œil. Clique dessus pour t'en servir, ou montre les toutes pendant quelques secondes.
+- **Jamais** : elle reste cachée.
+
+Vigyl se sert de l'interrupteur que macOS a pour chaque app : il n'a pas besoin d'enregistrer ton écran. Les icônes sous l'œil reviennent quand tu quittes Vigyl. Il faut l'accès complet au disque, et l'ordre des icônes ne change pas : c'est macOS qui le règle, avec ⌘ et glisser.
 
 ## Nettoyer
 
@@ -256,7 +266,7 @@ Tu penses que quelque chose est entré ? Un bouton garde un instantané du disqu
 
 Vigyl est signé avec un Developer ID et notarisé par Apple. Il est en français et en anglais. Quand une nouvelle version sort, il la propose : clic droit sur l'œil, puis Mettre à jour.
 
-**C'est une première version.** Elle tourne tous les jours sur le Mac de son auteur, et sur peu d'autres pour l'instant. Si quelque chose cloche, ou si tu as une idée, ouvre **Retours**, à côté des Réglages. Tu écris directement au développeur, et la réponse arrive dans l'app. Tu peux aussi [ouvrir un ticket](../../issues/new/choose).
+**C'est une première version.** Elle tourne tous les jours sur le Mac de son auteur, et sur peu d'autres pour l'instant. Si quelque chose cloche, ou si tu as une idée, ouvre **Aide**, à côté des Réglages : il y a une page pour signaler un problème, et une pour les idées. Tu écris directement au développeur, et la réponse arrive dans l'app. Tu peux aussi [ouvrir un ticket](../../issues/new/choose).
 
 ## Vie privée
 
@@ -265,7 +275,7 @@ Vigyl est signé avec un Developer ID et notarisé par Apple. Il est en françai
   - l'IA en ligne que tu branches, éteinte tant que tu ne l'as pas réglée ;
   - la recherche d'empreintes d'Analyse virus, éteinte tant que tu n'as pas ajouté de clé ;
   - une fois par jour, il demande à GitHub le numéro de la dernière version. Ça se coupe dans les Réglages ;
-  - Retours, par l'iCloud d'Apple. Si tu n'ouvres jamais cette page, Vigyl ne contacte jamais iCloud.
+  - les pages Signaler un problème et Idées, dans Aide, par l'iCloud d'Apple. Si tu ne les ouvres jamais, Vigyl ne contacte jamais iCloud.
 - **Les signalements sont privés** : toi seul et le développeur les lisez. Le log technique joint ne contient ni ton nom, ni tes fichiers, ni les sites que tes apps contactent, et un interrupteur permet de ne pas le joindre. Les idées sont publiques.
 - **Les clés d'API** sont dans le trousseau de macOS.
 - **Vigyl ne demande jamais ton mot de passe.** Une fenêtre qui le fait en son nom n'est pas Vigyl. Quand tu désinstalles une app qui appartient au système, c'est le Finder qui le demande, en son nom, et Vigyl ne le voit jamais.
@@ -284,7 +294,7 @@ L'extension qui s'en sert est incluse, et encore en test : aujourd'hui, les fonc
 
 ## Apps proches
 
-Si tu utilises ou cherches l'une d'elles, Vigyl couvre une partie de ce qu'elles font, dans une seule app : [LuLu](https://github.com/objective-see/LuLu) ou Little Snitch pour les connexions, [Stats](https://github.com/exelban/stats) ou iStat Menus pour la barre de menus, [Pearcleaner](https://github.com/alienator88/Pearcleaner) ou CleanMyMac pour le ménage. Chacune va plus loin dans son domaine. Vigyl n'est lié à aucune d'elles.
+Si tu utilises ou cherches l'une d'elles, Vigyl couvre une partie de ce qu'elles font, dans une seule app : [LuLu](https://github.com/objective-see/LuLu) ou Little Snitch pour les connexions, [Stats](https://github.com/exelban/stats) ou iStat Menus pour les mesures de la barre de menus, Bartender ou [Ice](https://github.com/jordanbaird/Ice) pour cacher des icônes, [Pearcleaner](https://github.com/alienator88/Pearcleaner) ou CleanMyMac pour le ménage. Chacune va plus loin dans son domaine. Vigyl n'est lié à aucune d'elles.
 
 ## Le construire toi-même
 
@@ -292,7 +302,7 @@ Swift, SwiftUI, Xcode 27. Voir [CONTRIBUTING.md](CONTRIBUTING.md). Une faille ? 
 
 ## Autres apps du même développeur
 
-[Remote Desktop](https://apps.apple.com/app/id6825457720) · [NabuKey](https://apps.apple.com/app/id6807318805) · [Silim](https://apps.apple.com/app/id6804481963) · [Plasma Ball](https://apps.apple.com/app/id6807157622) · [Calib](https://apps.apple.com/app/id6832501235) · [Synapsdex](https://chromewebstore.google.com/detail/synapsdex/dlbcdaecibhalkjebnjoaklfmakjfoml) · [emmgr.dev](https://emmgr.dev/apps)
+[Gramatix](https://github.com/emmgr23/Gramatix) (open source) · [Eko](https://github.com/emmgr23/Eko) (open source) · [Remote Desktop](https://apps.apple.com/app/id6825457720) · [NabuKey](https://apps.apple.com/app/id6807318805) · [Silim](https://apps.apple.com/app/id6804481963) · [Plasma Ball](https://apps.apple.com/app/id6807157622) · [Calib](https://apps.apple.com/app/id6832501235) · [Synapsdex](https://chromewebstore.google.com/detail/synapsdex/dlbcdaecibhalkjebnjoaklfmakjfoml) · [emmgr.dev](https://emmgr.dev/apps)
 
 ## Licence
 

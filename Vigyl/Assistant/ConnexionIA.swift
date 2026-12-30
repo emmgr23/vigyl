@@ -28,9 +28,10 @@ nonisolated enum FournisseurIA: String, Codable, Sendable, CaseIterable, Identif
 
     var sousTitre: String {
         switch self {
-        case .gemini: String(localized: "Palier gratuit, sans carte.", comment: "Texte de Vigyl")
+        case .gemini: String(localized: "Palier gratuit. Google se sert de ce que tu envoies pour améliorer ses produits.", comment: "Texte de Vigyl")
         case .groq: String(localized: "Palier gratuit, très rapide.", comment: "Texte de Vigyl")
-        case .mistral: String(localized: "Palier gratuit, solide en français.", comment: "Texte de Vigyl")
+        // Son mode gratuit ne donne plus de clé d'API (documentation de Mistral, lue le 29 décembre 2026).
+        case .mistral: String(localized: "Clé payante requise. Solide en français.", comment: "Texte de Vigyl")
         case .claude: String(localized: "Clé payante requise.", comment: "Texte de Vigyl")
         case .chatgpt: String(localized: "Clé payante requise.", comment: "Texte de Vigyl")
         case .grok: String(localized: "Clé payante requise.", comment: "Texte de Vigyl")
@@ -43,8 +44,8 @@ nonisolated enum FournisseurIA: String, Codable, Sendable, CaseIterable, Identif
     /// Étiquette de la pastille, comme dans le catalogue.
     var étiquette: String {
         switch self {
-        case .gemini, .groq, .mistral: String(localized: "Palier gratuit", comment: "Texte de Vigyl")
-        case .claude, .chatgpt, .grok: String(localized: "Payant", comment: "Pastille d'un fournisseur")
+        case .gemini, .groq: String(localized: "Palier gratuit", comment: "Texte de Vigyl")
+        case .mistral, .claude, .chatgpt, .grok: String(localized: "Payant", comment: "Pastille d'un fournisseur")
         case .lmStudio, .ollama: String(localized: "Local", comment: "Pastille d'un fournisseur")
         case .personnalisé: String(localized: "Au choix", comment: "Texte de Vigyl")
         }
@@ -66,6 +67,20 @@ nonisolated enum FournisseurIA: String, Codable, Sendable, CaseIterable, Identif
 
     /// Un modèle local ne sort pas de la machine : pas de clé, et rien à facturer.
     var estLocal: Bool { self == .lmStudio || self == .ollama }
+
+    /// Où créer sa clé : la page que donne la documentation de chaque service, lue le 29 décembre 2026. Vigyl l'ouvre dans le
+    /// navigateur, il n'y entre pas.
+    var pageDesClés: URL? {
+        switch self {
+        case .gemini: URL(string: "https://aistudio.google.com/apikey")
+        case .groq: URL(string: "https://console.groq.com/keys")
+        case .mistral: URL(string: "https://console.mistral.ai/api-keys")
+        case .claude: URL(string: "https://platform.claude.com/keys/api-keys")
+        case .chatgpt: URL(string: "https://platform.openai.com/api-keys")
+        case .grok: URL(string: "https://console.x.ai/team/default/api-keys")
+        case .lmStudio, .ollama, .personnalisé: nil
+        }
+    }
 
     /// Adresse par défaut. Elle est PRÉ REMPLIE, jamais imposée : le champ reste éditable, parce
     /// qu'une adresse d'API change plus vite qu'une version de Vigyl.
@@ -104,7 +119,8 @@ nonisolated struct ConnexionIA: Codable, Sendable, Identifiable, Equatable {
     var prixSortie: Double?
     var prixEntréeEnCache: Double?
     var crééeLe: Date = Date()
-    /// Une connexion enregistrée n'est pas une connexion active : il faut la brancher explicitement.
+    /// Une connexion enregistrée n'est pas une connexion active : il faut la brancher explicitement, sauf la toute première, qui
+    /// s'allume à sa création (`FeuilleConnexion`, 29 décembre 2026).
     var active: Bool = false
 
     /// Une connexion locale n'a pas de clé ; une connexion distante sans clé ne peut pas répondre.

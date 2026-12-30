@@ -368,6 +368,16 @@ final class Assistant {
     /// 20 sujets gardés : de quoi revenir sur une demi heure de travail sans faire du panneau une archive.
     static let historiqueMaximal = 20
 
+    /// « Connecter une API » vient d'être cliqué : la première connexion allumée ouvrira l'assistant.
+    var attendUnModèle = false
+    /// Une question écrite d'avance par le guide. Le champ la prend et l'efface ; rien ne part sans un geste (D12).
+    var questionProposée: String?
+    /// « Continuer sans » a été choisi : la fenêtre ne revient plus, le panneau garde le bouton.
+    var sansModèle: Bool = UserDefaults.standard.bool(forKey: "assistant.sansModèle") { didSet { UserDefaults.standard.set(sansModèle, forKey: "assistant.sansModèle") } }
+
+    /// Un modèle écrit, dans la conversation ou sur une carte.
+    var répondEnCeMoment: Bool { réponseEnCours || fil.contains(where: \.gloseEnCours) }
+
     func ferme() { ouvert = false }
 
     func revient(à sujet: SujetExplicable, vigie: Vigie) {

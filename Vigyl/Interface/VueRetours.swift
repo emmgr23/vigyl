@@ -19,16 +19,19 @@ struct VueRetours: View {
     private var compte: CompteDesRetours { .partagé }
 
     static let signaler = String(localized: "Signaler un problème", comment: "Retours, onglet et menu")
+    static let idées = String(localized: "Idées", comment: "Demandes, onglet")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(Rubrique.retours.titre).font(.system(size: 30, weight: .semibold))
+                    Text(onglet == .idées ? Self.idées : Self.signaler).font(.system(size: 30, weight: .semibold))
                     Text("Un problème, une idée : tu écris directement à celui qui fait Vigyl.").font(.system(size: 15)).foregroundStyle(Thème.texteSecondaire)
                 }
                 Spacer()
                 if Nuage.disponible {
+                    // LE SEUL BOUTON PLEIN DE LA PAGE : écrire.
+                    HStack(spacing: 10) {
                     if compte.verrouillé {
                         Label(compte.nom, systemImage: "checkmark.seal.fill").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Thème.bleu)
                             .padding(.horizontal, 11).padding(.vertical, 5).background(Thème.bleu.opacity(0.12), in: .rect(cornerRadius: 8, style: .continuous))
@@ -38,19 +41,14 @@ struct VueRetours: View {
                             .buttonStyle(.neutrePetit).help(Text("Le nom qui signe ce que tu écris. Ton compte iCloud n'est jamais montré."))
                             .popover(isPresented: $renomme, arrowEdge: .bottom) { ChoixDuNom() }
                     }
+                    Button { écrit = true } label: { Label(onglet == .idées ? "Proposer une idée" : "Nouveau signalement", systemImage: onglet == .idées ? "lightbulb" : "square.and.pencil") }
+                        .buttonStyle(.plein).repère("retours.ecrire")
+                    }
                 }
             }
             .padding(.horizontal, 24).padding(.top, 24)
             if Nuage.disponible {
-                let s = Signalements.partagé.nonLus, d = Demandes.partagé.nouvelles
-                OngletsDePage(pages: [(Onglet.signaler, Self.signaler + (s > 0 ? "  (\(s))" : "")),
-                                      (.idées, String(localized: "Idées", comment: "Demandes, onglet") + (d > 0 ? "  (\(d))" : ""))],
-                              choix: Binding(get: { onglet }, set: { gardé = $0.rawValue }))
-                    .overlay(alignment: .trailing) {
-                        // LE SEUL BOUTON PLEIN DE LA PAGE : écrire.
-                        Button { écrit = true } label: { Label(onglet == .idées ? "Proposer une idée" : "Nouveau signalement", systemImage: onglet == .idées ? "lightbulb" : "square.and.pencil") }
-                            .buttonStyle(.plein).padding(.trailing, 24).padding(.top, 8)
-                    }
+                // Les onglets sont ceux de la page Aide (voir VueGuide.swift).
                 if onglet == .idées { PageDesDemandes(ouverte: ouvert, écrit: $écrit) } else { PageDesSignalements(vue: ouvert.map { $0.hasPrefix("k") ? .connu($0) : .fiche($0) }, écrit: $écrit) }
             } else { SansNuage() }
         }

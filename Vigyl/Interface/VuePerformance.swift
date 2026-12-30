@@ -44,6 +44,11 @@ struct VuePerformance: View {
         // La carte Mémoire de l'accueil mène ICI, à l'onglet Mémoire, pas à la vue d'ensemble.
         .onAppear { ouvreLOngletDemandé() }
         .onChange(of: vigie.ouvrirLOngletMémoire) { ouvreLOngletDemandé() }
+        .onChange(of: GuideDeVigyl.partagé.onglet, initial: true) { _, o in
+            guard o == .vue || o == .memoire else { return }
+            GuideDeVigyl.partagé.onglet = nil
+            choix.wrappedValue = o == .vue ? .ensemble : .mémoire
+        }
     }
 
     private var page: some View {
@@ -53,9 +58,9 @@ struct VuePerformance: View {
                     VueMémoire()
                 } else {
                 EnTêtePerformance()
-                TuilesPerformance(colonnes: colonnes)
-                CarteDémarrage()
-                boutonRalentissement
+                TuilesPerformance(colonnes: colonnes).repère("performance.tuiles")
+                CarteDémarrage().repère("performance.demarrage")
+                boutonRalentissement.repère("performance.boutons")
                 if let aperçu {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -458,10 +463,11 @@ private struct TuilesPerformance: View {
         let cœurs = SignauxPerformance.cœurs
         return [
             .init(id: "windowserver",
-                  titre: "WindowServer",
+                  // Le mot que tout le monde comprend ; le nom de macOS est dessous (audit du 29 décembre 2026).
+                  titre: String(localized: "Affichage", comment: "Tuile Performance"),
                   symbole: "macwindow.on.rectangle", teinte: .indigo,
                   valeur: r?.windowServerCPU.map { "\(Int($0.rounded())) %" } ?? "…",
-                  contexte: String(localized: "dessine toutes les fenêtres", comment: "Tuile Performance")
+                  contexte: String(localized: "WindowServer, qui dessine les fenêtres", comment: "Tuile Performance")
                     + (r?.windowServerMémoire.map { " · " + Octets.mémoire($0) } ?? ""),
                   courbe: histoire.map { .init(date: $0.date, valeur: $0.windowServerCPU) }, plafond: 100,
                   alerte: nil),

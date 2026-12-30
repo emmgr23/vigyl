@@ -91,7 +91,7 @@ struct SectionDuJournal: View {
                     }
                     .padding(16)
                     LiseréDeLigne(retrait: 0)
-                    courbe.padding(16)
+                    courbe.padding(16).repère("menage.historique")
                     LiseréDeLigne(retrait: 0)
                     écrit
                 }
@@ -107,6 +107,7 @@ struct SectionDuJournal: View {
                     }
                     .fixedSize()
                         .font(.system(size: 12.5)).foregroundStyle(Thème.texteSecondaire).controlSize(.small)
+                        .repère("menage.prevenir")
                 }
             }
         }

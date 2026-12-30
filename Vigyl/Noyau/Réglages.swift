@@ -49,15 +49,24 @@ nonisolated enum GenreNotification: String, Codable, Sendable, CaseIterable, Ide
 
     var id: String { rawValue }
 
+    /// LE SON EST POUR LE DANGER. Audit du 29 décembre 2026 : 11 genres sur 12 sonnaient au départ, même un simple téléchargement.
+    /// Un choix déjà fait dans Réglages n'est pas touché.
+    var niveauDeDépart: NiveauNotification {
+        switch self {
+        case .pressePapiers, .règleDApple, .baseAntivirus, .crypto, .intrusion: .avecSon
+        case .arrivée, .surfaceDExécution, .persistance, .premièreParole, .identitéPartagée, .placeDuDisque, .retour: .silencieuse
+        }
+    }
+
     var titre: String {
         switch self {
         case .pressePapiers: String(localized: "Commande copiée", comment: "Texte affiché")
         case .arrivée: String(localized: "Quelque chose est entré", comment: "Texte affiché")
-        case .surfaceDExécution: String(localized: "Fichier exécuté sans geste", comment: "Texte affiché")
-        case .persistance: String(localized: "Persistance nouvelle ou modifiée", comment: "Texte affiché")
-        case .premièreParole: String(localized: "Première parole d'une application", comment: "Texte affiché")
-        case .règleDApple: String(localized: "Une règle d'Apple a réagi", comment: "Texte affiché")
-        case .identitéPartagée: String(localized: "Identité de paquet partagée", comment: "Texte affiché")
+        case .surfaceDExécution: String(localized: "Un fichier qui se lance tout seul a changé", comment: "Texte affiché")
+        case .persistance: String(localized: "Quelque chose démarre tout seul", comment: "Texte affiché")
+        case .premièreParole: String(localized: "Une app parle à internet pour la première fois", comment: "Texte affiché")
+        case .règleDApple: String(localized: "Les règles d'Apple reconnaissent un fichier", comment: "Texte affiché")
+        case .identitéPartagée: String(localized: "Deux apps portent la même identité", comment: "Texte affiché")
         case .intrusion: String(localized: "Accès à distance ou compte nouveau", comment: "Texte affiché")
         case .baseAntivirus: String(localized: "Une base antivirus reconnaît un téléchargement", comment: "Texte affiché")
         case .crypto: String(localized: "Un portefeuille n'a plus la signature attendue", comment: "Texte affiché")
@@ -234,7 +243,7 @@ nonisolated struct Réglages: Codable, Sendable, Equatable {
     var modeAssistant: ModeAssistant = .manuel
 
     func niveau(de genre: GenreNotification) -> NiveauNotification {
-        notifications[genre.rawValue] ?? (genre == .placeDuDisque ? .silencieuse : .avecSon)
+        notifications[genre.rawValue] ?? genre.niveauDeDépart
     }
 
     // MARK: Une clé absente est un défaut, pas une erreur

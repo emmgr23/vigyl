@@ -41,8 +41,8 @@ struct VueCrypto: View {
                     let nonCoupées = c.apps.filter { $0.alerte && vigie.blocagesD106[$0.cléDAlerte] == nil }
                     if !nonCoupées.isEmpty { bandeauDAlerte(nonCoupées) }
                     BarrièreCrypto(coffre: c)
-                    carteApplications(c)
-                    carteNavigateurs(c)
+                    carteApplications(c).repère("crypto.apps")
+                    carteNavigateurs(c).repère("crypto.extensions")
                     cartePressePapiers
                     carteLimites
                     Text("Relu \(c.date.formatted(date: .omitted, time: .shortened)), en \(c.duréeMs) ms. Relu tout seul toutes les 15 minutes.")

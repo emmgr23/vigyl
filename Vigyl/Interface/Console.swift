@@ -74,8 +74,7 @@ struct Console: View {
             RangéeQuiPasseÀLaLigne(espace: 0) {
                 ForEach(Array(l.enumerated()), id: \.element.id) { n, a in
                     pastille(a.id, a.nom, place: n % 8, sur: 8, largeur: 39, hauteur: 38, { fermeLePanneau(); icônes.ouvre(a) }) {
-                        if let s = a.symbole { Image(systemName: s).font(.system(size: 16, weight: .medium)).foregroundStyle(a.système ? Thème.texteSecondaire : Thème.orange) }
-                        else { Image(nsImage: IcônesDeLaBarre.image(a.chemin)).resizable().interpolation(.high).frame(width: 27, height: 27) }
+                        SigneDIcône(ligne: a, côté: 27, symbole: 16).foregroundStyle(a.système ? Thème.texteSecondaire : Thème.orange)
                     }
                 }
             }
