@@ -16,6 +16,8 @@
   <a href="README.md">English</a>
 </p>
 
+https://github.com/user-attachments/assets/73bb8f3e-cbbc-4903-a12d-b27233297240
+
 ## Tout ce que Vigyl sait faire
 
 <table>
