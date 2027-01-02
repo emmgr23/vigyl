@@ -344,13 +344,19 @@ actor CapteurArrivées {
     /// REGROUPÉE, AU PLUS UNE FOIS TOUTES LES 2 MINUTES. Rapport de macOS du 24 décembre 2026 : 2,1 Go écrits en 11 minutes et 89 % d'un
     /// cœur, l'inventaire entier réécrit à chaque script d'une compilation. Un plantage perd 2 minutes : au lancement suivant,
     /// `rattrape` reprend ces fichiers comme arrivés pendant l'absence. En quittant, tout est écrit (`écrisMaintenant`).
-    static let délaiDÉcriture: Duration = .seconds(120)
+    ///
+    /// PLUS L'INVENTAIRE EST GROS, PLUS ELLE ATTEND. Rapport du 30 décembre 2026 : encore 2,1 Go en 2 h 35 ; l'inventaire en faisait
+    /// 55 échantillons sur 200, soit environ 7 Mo à chaque écriture. 10 000 octets par seconde en moyenne : sous la moitié
+    /// de la limite de macOS, 24 860 octets par seconde sur une journée. 7 Mo attendent donc 12 minutes, et 1 Mo toujours 2.
+    nonisolated static func délaiDÉcriture(octets: Int) -> Duration { .seconds(max(120, octets / 10_000)) }
+    private var tailleÉcrite = 0
     private var écritureEnAttente = false
 
     private func persisteEnDisantLesÉchecs() {
         guard !écritureEnAttente else { return }
         écritureEnAttente = true
-        Task { try? await Task.sleep(for: Self.délaiDÉcriture); écrisMaintenant() }
+        let délai = Self.délaiDÉcriture(octets: tailleÉcrite)
+        Task { try? await Task.sleep(for: délai); écrisMaintenant() }
     }
 
     func écrisMaintenant() {
@@ -367,6 +373,8 @@ actor CapteurArrivées {
 
     private func persiste() throws {
         let e = JSONEncoder(); e.dateEncodingStrategy = .millisecondsSince1970
-        try Coffre.remplacer(try e.encode(connues.values.sorted { $0.dateFichier > $1.dateFichier }), à: fichierConnues)
+        let données = try e.encode(connues.values.sorted { $0.dateFichier > $1.dateFichier })
+        try Coffre.remplacer(données, à: fichierConnues)
+        tailleÉcrite = données.count
     }
 }

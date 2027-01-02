@@ -242,6 +242,8 @@ nonisolated struct Réglages: Codable, Sendable, Equatable {
     /// quand le compteur d'UsageIA aura rendu un chiffre.
     var modeAssistant: ModeAssistant = .manuel
 
+    var gardeCrypto: Bool = true
+
     func niveau(de genre: GenreNotification) -> NiveauNotification {
         notifications[genre.rawValue] ?? genre.niveauDeDépart
     }
@@ -273,6 +275,7 @@ nonisolated struct Réglages: Codable, Sendable, Equatable {
         notifications = try c.decodeIfPresent([String: NiveauNotification].self, forKey: .notifications) ?? [:]
         premièreParoleInclutApple = try c.decodeIfPresent(Bool.self, forKey: .premièreParoleInclutApple) ?? false
         modeAssistant = try c.decodeIfPresent(ModeAssistant.self, forKey: .modeAssistant) ?? .manuel
+        gardeCrypto = try c.decodeIfPresent(Bool.self, forKey: .gardeCrypto) ?? true
     }
 
     static let défaut = Réglages()

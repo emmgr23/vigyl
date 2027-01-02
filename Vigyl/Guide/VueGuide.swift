@@ -94,7 +94,7 @@ struct VueGuide: View {
                 .padding(.bottom, 12)
                 ligne("questionmark.circle", String(localized: "Que veux-tu faire ?", comment: "Guide, première page"), nil, ouverte: question.isEmpty && guide.page == .accueil) { guide.page = .accueil }
                     .padding(.bottom, 8)
-                ForEach(ChapitreDuGuide.tous) { c in
+                ForEach(GuideDeVigyl.chapitres) { c in
                     ligne(c.symbole, c.titre, c.articles.count, ouverte: chapitreOuvert == c.id) { guide.page = .chapitre(c.id) }
                 }
             }
@@ -143,7 +143,7 @@ struct VueGuide: View {
                   String(localized: "Choisis, et Vigyl te montre où cliquer.", comment: "Guide, première page"))
             // 208 points au moins : le titre le plus long tient sur deux lignes, et trois cartes tiennent dans une fenêtre de 1 000 points.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 208), spacing: 12)], spacing: 12) {
-                ForEach(GuideDeVigyl.gestes.compactMap { GuideDeVigyl.article($0) }) { a in CarteDeGeste(article: a) { guide.page = .article(a.id) } }
+                ForEach(GuideDeVigyl.gestesMontrés.compactMap { GuideDeVigyl.article($0) }) { a in CarteDeGeste(article: a) { guide.page = .article(a.id) } }
             }
             .padding(.top, 22)
             ÉtiquetteDeSection(titre: String(localized: "Ce que Vigyl fait tout seul", comment: "Guide, titre")).padding(.top, 30).padding(.bottom, 12)

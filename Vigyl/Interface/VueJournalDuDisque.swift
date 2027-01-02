@@ -63,7 +63,7 @@ struct SectionDuJournal: View {
 
     var body: some View {
         let l = écritures
-        let ajouté = l.filter { $0.octets > 0 }.reduce(UInt64(0)) { $0 + UInt64($1.octets) }, effacé = l.filter { $0.octets < 0 }.reduce(UInt64(0)) { $0 + UInt64(-$1.octets) }
+        let ajouté = l.filter { $0.octets > 0 }.reduce(UInt64(0)) { $0 + UInt64(BilanDuDisque.réel($1, j.seuls)) }, effacé = l.filter { $0.octets < 0 }.reduce(UInt64(0)) { $0 + UInt64(-$1.octets) }
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
                 CarréTeinté(symbole: "clock.arrow.circlepath", couleur: Thème.bleu, côté: 28)
@@ -185,6 +185,11 @@ struct SectionDuJournal: View {
                 .chartXAxis { AxisMarks(values: .automatic(desiredCount: 6)) { _ in AxisValueLabel().font(.system(size: 10.5)).foregroundStyle(Thème.texteTertiaire) } }
                 .chartXSelection(value: $survol)
                 .frame(height: 130)
+                // 5 Go : en dessous, l'écart ne change pas une décision.
+                if let b = vu.brut, vu.libre - b >= 5_000_000_000 {
+                    Text("Dont \(Octets.lisible(Int(clamping: vu.libre - b))) que macOS pense pouvoir effacer tout seul. Cette part peut changer d'un coup, sans qu'un fichier arrive.")
+                        .font(.system(size: 12)).foregroundStyle(Thème.texteTertiaire).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -234,7 +239,7 @@ struct SectionDuJournal: View {
     }
 
     private func enTêteDuJour(_ jour: Date, _ l: [ÉcritureDuDisque]) -> some View {
-        let pris = l.filter { $0.octets > 0 }.reduce(0) { $0 + $1.octets }, rendu = l.filter { $0.octets < 0 }.reduce(0) { $0 - $1.octets }
+        let pris = l.filter { $0.octets > 0 }.reduce(Int64(0)) { $0 + BilanDuDisque.réel($1, j.seuls) }, rendu = l.filter { $0.octets < 0 }.reduce(0) { $0 - $1.octets }
         return HStack(spacing: 10) {
             Text(titre(jour)).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Thème.texte)
             Spacer(minLength: 8)
@@ -263,6 +268,9 @@ struct SectionDuJournal: View {
                 }
                 Label { Text(quand(e)) } icon: { Image(systemName: "clock").font(.system(size: 10.5, weight: .semibold)) }
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(Thème.ambre)
+                if e.octets >= SuiviDuDisque.grosse, let s = j.seuls[e.lieu], Int64(clamping: s) * 2 < e.octets, !parti {
+                    Text("Surtout des copies qui partagent la place des originaux : l'effacer rendrait \(Octets.lisible(Int(clamping: s))) environ.").font(.system(size: 12)).foregroundStyle(Thème.texteSecondaire).fixedSize(horizontal: false, vertical: true)
+                }
                 if let p = nom.précision, p != "Xcode", e.octets > 0 { Text(p).font(.system(size: 12)).foregroundStyle(Thème.texteSecondaire).fixedSize(horizontal: false, vertical: true) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

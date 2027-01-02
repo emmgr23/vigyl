@@ -28,6 +28,7 @@ nonisolated enum NSWorkspaceNoms {
 nonisolated struct PointDuDisque: Codable, Sendable, Hashable, Identifiable {
     let date: Date
     let libre: Int64
+    var brut: Int64? = nil
     var id: Date { date }
 }
 
@@ -124,7 +125,7 @@ nonisolated final class DossiersChangés: @unchecked Sendable {
 // MARK: - Le suivi
 
 actor SuiviDuDisque {
-    struct Poids: Codable, Sendable { var repère: UInt64; var volume: String; var date: Date; var swap: UInt64; var poids: [String: UInt64] }
+    struct Poids: Codable, Sendable { var repère: UInt64; var volume: String; var date: Date; var swap: UInt64; var poids: [String: UInt64]; var seuls: [String: UInt64]? = nil }
     struct Compte: Sendable { var lieux = 0; var fichiers = 0; var ms = 0; var écritures: [ÉcritureDuDisque] = [] }
 
     private let dossier: URL
@@ -194,7 +195,7 @@ actor SuiviDuDisque {
     // MARK: La courbe
 
     func note(_ libre: Int64, _ date: Date) throws {
-        points.append(PointDuDisque(date: date, libre: libre))
+        points.append(PointDuDisque(date: date, libre: libre, brut: Self.libreBrut()))
         // Au delà de 2 jours, un point par heure : 90 jours tiennent alors en 2 500 points.
         let récent = date.addingTimeInterval(-2 * 86_400), vieux = date.addingTimeInterval(-Self.mémoire)
         var heure = -1
@@ -244,7 +245,7 @@ actor SuiviDuDisque {
             c.écritures.append(ÉcritureDuDisque(lieu: LieuxDuDisque.swap, début: démarrage, fin: maintenant, octets: Int64(Self.swap()), origine: .dates))
         }
         écritures += c.écritures
-        poids = Poids(repère: repère, volume: Self.volume(), date: maintenant, swap: Self.swap(), poids: p)
+        poids = Poids(repère: repère, volume: Self.volume(), date: maintenant, swap: Self.swap(), poids: p, seuls: poids?.seuls)
         c.ms = Vigie.ms(h.now - t)
         try garde(maintenant)
         return c
@@ -293,8 +294,29 @@ actor SuiviDuDisque {
         connu.date = maintenant
         poids = connu
         c.ms = Vigie.ms(h.now - t)
+        // Un gros dossier vient de changer : sa vraie taille d'avant ne vaut plus rien.
+        for e in c.écritures where abs(e.octets) >= Self.grosse { poids?.seuls?[e.lieu] = nil }
         try garde(maintenant)
         return c
+    }
+
+    /// 5 Go : mesurer la vraie place coûte une question par fichier, seules les grosses lignes la méritent.
+    static let grosse: Int64 = 5 * 1_000_000_000
+
+    /// Disparus ou fermés à la lecture : pas redemandés chaque minute, seulement au prochain lancement.
+    private var illisibles: Set<String> = []
+
+    /// UN gros dossier dont la vraie place n'est pas connue, un par minute au plus. Faux : il n'en reste pas.
+    func mesureUnSeul() async throws -> Bool {
+        guard let p = poids else { return false }
+        let récent = Date().addingTimeInterval(-30 * 86_400)
+        guard let l = écritures.first(where: { $0.octets >= Self.grosse && $0.fin >= récent && $0.lieu != LieuxDuDisque.swap && p.seuls?[$0.lieu] == nil && !illisibles.contains($0.lieu) && (p.poids[$0.lieu] ?? 0) >= UInt64(Self.grosse) })?.lieu else { return false }
+        guard let s = await Task.detached(priority: .utility, operation: { LieuxDuDisque.seul(l) }).value else { illisibles.insert(l); return false }
+        var seuls = poids?.seuls ?? [:]
+        seuls[l] = s
+        poids?.seuls = seuls
+        try garde(Date())
+        return true
     }
 
     /// Une compilation d'une heure est UNE ligne : le même lieu, dans le même sens, à moins d'une heure.
@@ -339,6 +361,9 @@ final class JournalDuDisque {
 
     private(set) var points: [PointDuDisque] = []
     private(set) var écritures: [ÉcritureDuDisque] = []
+    /// Le poids de chaque dossier suivi, à la dernière pesée, et la vraie place des plus gros.
+    private(set) var poids: [String: UInt64] = [:]
+    private(set) var seuls: [String: UInt64] = [:]
     /// Le premier relevé en cours : faits et à faire.
     private(set) var avance: (Int, Int)?
     private(set) var panne: String?
@@ -365,6 +390,30 @@ final class JournalDuDisque {
         let t = Date().addingTimeInterval(-s)
         guard let premier = points.first, premier.date <= t.addingTimeInterval(1_800), let p = points.last(where: { $0.date <= t }) ?? points.first else { return nil }
         return p.libre - libre
+    }
+
+    // MARK: Le bilan pour l'assistant
+
+    static let attente: Duration = .seconds(15)
+
+    func bilan(jours: Int) async -> String {
+        let corbeille = NSHomeDirectory() + "/.Trash"
+        let (p, e, k) = (points, écritures, poids)
+        var s = seuls
+        #if DEBUG
+        let fictif = étatsFictifs != nil
+        #else
+        let fictif = false
+        #endif
+        if !fictif, s[corbeille] == nil, (k[corbeille] ?? 0) >= 100_000_000 {
+            s[corbeille] = await Task.detached(priority: .userInitiated) { LieuxDuDisque.seul(corbeille, jusque: .now + Self.attente) }.value
+            if let v = s[corbeille] { seuls[corbeille] = v }
+        }
+        return await Task.detached(priority: .userInitiated) { [s] in
+            let d = CatalogueMénage.disques().first(where: \.interne)
+            return BilanDuDisque.écris(.init(points: p, écritures: e, poids: k, seuls: s, libre: fictif ? p.last?.libre ?? 0 : d?.libre ?? p.last?.libre ?? 0, total: d?.total ?? 0,
+                                             brut: fictif ? p.last?.libre ?? 0 : SuiviDuDisque.libreBrut(), swap: fictif ? 0 : SuiviDuDisque.swap()), jours: jours)
+        }.value
     }
 
     // MARK: La boucle
@@ -426,6 +475,10 @@ final class JournalDuDisque {
                     self.panne = String(describing: error)
                     trace(String(localized: "journal du disque, ÉCHEC : \(String(describing: error))", comment: "Trace de la rubrique Ménage"))
                 }
+                if !premier {
+                    do { if try await suivi.mesureUnSeul() { trace(String(localized: "journal du disque : vraie place d'un gros dossier mesurée", comment: "Trace de la rubrique Ménage")) } }
+                    catch { self.panne = String(describing: error) }
+                }
                 minute = ici
                 await self.relis(suivi)
                 self.alerte(prévient)
@@ -435,7 +488,9 @@ final class JournalDuDisque {
     }
 
     private func relis(_ s: SuiviDuDisque) async {
-        let (p, e) = await (s.points, s.écritures)
+        let (p, e, k) = await (s.points, s.écritures, s.poids)
+        if let k, k.poids != poids { poids = k.poids }
+        if let k, (k.seuls ?? [:]) != seuls { seuls = k.seuls ?? [:] }
         if p != points { points = p }
         if e != écritures { écritures = e }
     }

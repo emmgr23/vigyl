@@ -8,6 +8,13 @@
 import AppKit
 import SwiftUI
 
+/// Les pages que les réglages peuvent cacher. À part de `Vigie` : `Rubrique.barre` est lue par la fenêtre, le panneau de l'œil et le guide,
+/// et chacun se redessine quand la valeur change.
+@MainActor @Observable final class PagesMontrées {
+    static let partagé = PagesMontrées()
+    var crypto = true
+}
+
 enum Rubrique: String, CaseIterable, Identifiable {
     /// L'ORDRE DE CETTE LISTE EST L'ORDRE DE LA BARRE, et c'est celui de l'URGENCE (D92).
     ///
@@ -20,7 +27,7 @@ enum Rubrique: String, CaseIterable, Identifiable {
          historique, intégrité, bancs, connexions, bases, log, réglages, sécurité, crypto, widgets, développeur, retours, guide
 
     @MainActor static var barre: [Rubrique] {
-        [.ensemble, .bases, .crypto, .narc, .sécurité, .performance, .ménage, .widgets, .historique, .réglages, .guide]
+        [.ensemble, .bases] + (PagesMontrées.partagé.crypto ? [.crypto] : []) + [.narc, .sécurité, .performance, .ménage, .widgets, .historique, .réglages, .guide]
             + (Développeur.partagé.visible ? [.développeur] : [])
     }
 
@@ -293,13 +300,17 @@ struct FenêtrePrincipale: View {
         }
         // Le détail d'une vérification demandé par une notification : la page Analyse virus
         // l'ouvre et l'efface quand elle l'a montré.
+        .onChange(of: PagesMontrées.partagé.crypto, initial: true) { _, montrée in
+            if !montrée, rubrique == .crypto { rubrique = .ensemble }
+        }
         .onChange(of: vigie.vérificationÀMontrer, initial: true) { _, id in
             if id != nil { rubrique = .bases }
         }
         // La rubrique demandée par le panneau de la barre de menus (voir `Vigie.rubriqueDemandée`).
         .onChange(of: vigie.rubriqueDemandée, initial: true) { _, r in
             guard let r else { return }
-            if let demandée = Rubrique(rawValue: r) { rubrique = demandée }
+            // Garde crypto éteinte : une vieille notification mène au réglage qui la rallume, pas à une page vide.
+            if let demandée = Rubrique(rawValue: r) { rubrique = demandée == .crypto && !PagesMontrées.partagé.crypto ? .réglages : demandée }
             // Seulement si c'est encore CETTE demande : le guide qui se referme et celui qui s'ouvre en posent deux de suite, et
             // effacer la seconde laissait la page sur Aide (vu sur les photos de la sonde, 29 décembre 2026).
             if vigie.rubriqueDemandée == r { vigie.rubriqueDemandée = nil }

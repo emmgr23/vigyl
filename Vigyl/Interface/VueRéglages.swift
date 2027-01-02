@@ -52,7 +52,7 @@ enum PageDeRéglages: String, CaseIterable, Identifiable {
     /// La page où se trouve un endroit montré par le guide.
     static func contenant(_ repère: String?) -> PageDeRéglages? {
         switch repère {
-        case "reglages.ouverture", "reglages.langue", "reglages.maj": .général
+        case "reglages.ouverture", "reglages.langue", "reglages.maj", "reglages.crypto": .général
         case "reglages.autorisations", "reglages.lecture": .autorisations
         case "reglages.notifications", "reglages.essai": .notifications
         default: nil
@@ -226,13 +226,15 @@ private struct RéglagesGénéraux: View {
     /// Le choix affiché. Il vit dans la vue et pas dans `Réglages` : ce n'est pas un réglage de Vigyl mais un réglage de macOS
     /// POUR Vigyl, écrit dans `AppleLanguages`. Le mettre dans le fichier des réglages en ferait deux sources (règle R3, D94).
     @State private var langue = Langue.choisie
+    @Environment(Vigie.self) private var vigie
+    @Environment(Widgets.self) private var widgets
 
     /// La langue choisie n'est pas encore celle de l'écran. Pour celle du système, seul un changement fait ici le dit.
     private var àRouvrir: Bool { langue.code.map { !Langue.serviePasLeBundle.hasPrefix($0) } ?? (langue != Self.auDépart) }
     private static let auDépart = Langue.choisie
 
     var body: some View {
-        CorpsDeRéglages(titre: PageDeRéglages.général.titre, phrase: String(localized: "L'ouverture, la langue et les mises à jour.", comment: "Page des Réglages, sous le titre")) {
+        CorpsDeRéglages(titre: PageDeRéglages.général.titre, phrase: String(localized: "L'ouverture, la langue, les pages et les mises à jour.", comment: "Page des Réglages, sous le titre")) {
             BlocDeRéglages(titre: String(localized: "Ouverture", comment: "Section des Réglages")) {
                 ListeDeMiseEnRoute(demandes: [.ouverture])
             }
@@ -258,6 +260,22 @@ private struct RéglagesGénéraux: View {
                 }
             }
             .repère("reglages.langue")
+            BlocDeRéglages(titre: String(localized: "Pages facultatives", comment: "Section des Réglages")) {
+                // Le nom de l'app coupée : tant qu'il y en a une, l'interrupteur attend.
+                let coupée = vigie.blocagesD106.values.sorted { $0.depuis < $1.depuis }.first?.nom
+                LigneDeRéglage(symbole: Rubrique.crypto.symbole, titre: String(localized: "Garde crypto (expérimental)", comment: "Réglages"),
+                               détail: coupée.map { String(localized: "Vigyl a coupé le réseau de \($0). Décide d'abord dans Garde crypto.", comment: "Réglages, Garde crypto") }
+                                   ?? String(localized: "Éteins la si tu n'as pas de crypto. La page disparaît, et Vigyl ne surveille plus les portefeuilles ni les adresses que tu copies.", comment: "Réglages, Garde crypto")) {
+                    Toggle(isOn: Binding(get: { vigie.réglages.gardeCrypto }, set: { allumée in
+                        withAnimation(.snappy(duration: 0.28)) { vigie.règle(gardeCrypto: allumée) }
+                        // Son widget ne dirait plus rien : il quitte la barre de menus avec elle.
+                        if !vigie.réglages.gardeCrypto, widgets.placés.contains(.portefeuilles) { widgets.retire(.portefeuilles) }
+                    })) { Text("Garde crypto (expérimental)") }
+                        .toggleStyle(.switch).controlSize(.small).labelsHidden()
+                        .disabled(vigie.réglages.gardeCrypto && coupée != nil)
+                }
+            }
+            .repère("reglages.crypto")
             BlocDeRéglages(titre: String(localized: "Mises à jour", comment: "Section des Réglages"),
                            note: String(localized: "Vigyl demande à GitHub le numéro de la dernière version, et n'envoie rien d'autre. Rien ne s'installe sans ton clic.", comment: "Mise à jour, réglage")) {
                 RéglageDesMisesÀJour()
@@ -322,7 +340,7 @@ private struct RéglagesDesNotifications: View {
 
     var body: some View {
         CorpsDeRéglages(titre: PageDeRéglages.notifications.titre, phrase: String(localized: "Éteindre une notification ne perd rien : le fait reste dans sa page et dans le journal.", comment: "Page des Réglages, sous le titre")) {
-            BlocDeRéglages(titre: String(localized: "Danger", comment: "Section des Réglages, notifications")) { lignes(Self.danger) }
+            BlocDeRéglages(titre: String(localized: "Danger", comment: "Section des Réglages, notifications")) { lignes(Self.danger.filter { $0 != .crypto || vigie.réglages.gardeCrypto }) }
             BlocDeRéglages(titre: String(localized: "Ce qui change sur ton Mac", comment: "Section des Réglages, notifications")) { lignes(Self.changements) }
             BlocDeRéglages(titre: String(localized: "Le reste", comment: "Section des Réglages, notifications")) { lignes(Self.reste) }
             // L'ESSAI : voir l'alerte telle qu'elle arrivera, sans attendre un vrai danger.

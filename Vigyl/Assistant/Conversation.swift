@@ -40,6 +40,9 @@ nonisolated struct MessageConversation: Codable, Sendable, Identifiable, Equatab
     var injectionTexte: String?
     /// Le NOM du fichier joint à cette question, jamais son contenu (31 octobre 2026).
     var pièceJointe: String?
+    var contexte: String?
+    /// Un bilan posé par Vigyl sous la question, avant la réponse du modèle.
+    var bilan: Bool?
 
     /// Un champ ajouté demain ne doit pas rendre le fichier illisible. Même piège que `Réglages`,
     /// payé le 18 septembre : une valeur par défaut sert à l'initialiseur mémberwise et à lui seul.
@@ -69,6 +72,8 @@ nonisolated struct MessageConversation: Codable, Sendable, Identifiable, Equatab
         injectionSuspecte = try c.decodeIfPresent(Bool.self, forKey: .injectionSuspecte) ?? false
         injectionTexte = try c.decodeIfPresent(String.self, forKey: .injectionTexte)
         pièceJointe = try c.decodeIfPresent(String.self, forKey: .pièceJointe)
+        contexte = try c.decodeIfPresent(String.self, forKey: .contexte)
+        bilan = try c.decodeIfPresent(Bool.self, forKey: .bilan)
     }
 }
 

@@ -45,6 +45,11 @@ struct VueCrypto: View {
                     carteNavigateurs(c).repère("crypto.extensions")
                     cartePressePapiers
                     carteLimites
+                    // Le chemin vers le réglage, là où on se demande à quoi sert cette page.
+                    HStack(spacing: 14) {
+                        Text("Tu n'as pas de crypto ? Cette page peut disparaître.").font(.system(size: Taille.secondaire)).foregroundStyle(Thème.texteSecondaire)
+                        Button("Ouvrir les Réglages") { vigie.rubriqueDemandée = Rubrique.réglages.rawValue }.buttonStyle(.neutrePetit).fixedSize()
+                    }
                     Text("Relu \(c.date.formatted(date: .omitted, time: .shortened)), en \(c.duréeMs) ms. Relu tout seul toutes les 15 minutes.")
                         .font(.system(size: Taille.chemin)).foregroundStyle(.tertiary)
                     ForEach(c.échecs, id: \.self) { e in

@@ -256,13 +256,21 @@ actor Journal {
     func derniers(_ nombre: Int) throws -> [Relevé] {
         var résultat: [Relevé] = []
         for fichier in try fichiersTriés().reversed() {
-            let données = try Data(contentsOf: fichier)
-            // Une ligne illisible se SAUTE ici, et se dit dans `vérifie`, qui la nomme : une seule
-            // ligne abîmée vidait la liste entière.
-            for ligne in données.split(separator: 0x0A).reversed() where !ligne.isEmpty {
-                if let r = try? décodeur.decode(Relevé.self, from: ligne) { résultat.append(r) }
-                if résultat.count >= nombre { return résultat }
+            // EN PARTANT DE LA FIN, et seulement les lignes demandées. Rapport de macOS du 30 décembre 2026 : la page entière du jour
+            // découpée à chaque constat, pour en garder 500, était la première dépense de Vigyl (10 échantillons sur 24).
+            let données = try Data(contentsOf: fichier, options: .mappedIfSafe)
+            données.withUnsafeBytes { octets in
+                var fin = octets.count
+                while fin > 0, résultat.count < nombre {
+                    var début = fin
+                    while début > 0, octets[début - 1] != 0x0A { début -= 1 }
+                    // Une ligne illisible se SAUTE ici, et se dit dans `vérifie`, qui la nomme : une seule
+                    // ligne abîmée vidait la liste entière.
+                    if début < fin, let r = try? décodeur.decode(Relevé.self, from: Data(octets[début..<fin])) { résultat.append(r) }
+                    fin = début - 1
+                }
             }
+            if résultat.count >= nombre { return résultat }
         }
         return résultat
     }

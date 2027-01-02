@@ -90,6 +90,8 @@ Ton Mac fait tourner des centaines de processus, avec des noms comme `mds_stores
 
 **Tu choisis l'IA.** Une IA locale, avec **Ollama** ou **LM Studio**, et rien ne quitte ton Mac. Ou ta propre clé **ChatGPT, Claude, Gemini, Grok, Mistral ou Groq**, ou toute API compatible. Plusieurs ont un palier gratuit. Tant que tu n'en branches pas, l'IA est éteinte.
 
+**Pose une question sur ton Mac.** Une question générale part avec un court résumé : alertes, mémoire, processeur, chaleur, place libre. Une question sur le disque part avec ce que Vigyl a mesuré, y compris les noms des dossiers et des gros fichiers. La conversation te montre ce bilan du disque. Avec une IA locale, il reste sur ton Mac.
+
 **Tu peux déposer un fichier** dans la conversation. Les clés et les mots de passe reconnus sont masqués avant, et tu peux lire le texte exact qui part. Si le fichier cache des ordres pour l'IA, Vigyl te les signale.
 
 **Elle reste à sa place.** Rien ne part sans un clic. L'IA ne peut rien supprimer, bloquer ni débloquer. Les boutons sous une réponse viennent de Vigyl, pas de l'IA.
@@ -145,6 +147,8 @@ Une attaque courante : une page web te demande de copier une commande et de la c
 - **L'adresse que tu copies.** Si une autre la remplace juste après, Vigyl vide le presse-papiers et te prévient.
 
 Il n'ouvre jamais ton coffre, et ne demande jamais ta phrase de récupération.
+
+Pas de crypto ? Éteins cette page dans **Réglages** : elle disparaît, et Vigyl ne surveille plus les portefeuilles ni les adresses que tu copies.
 
 ## Alertes
 
@@ -246,7 +250,7 @@ Tes apps, triées par dernière ouverture. Retires-en plusieurs d'un coup. Avant
   <img src="images/space.png" width="820" alt="Historique du disque">
 </p>
 
-Tout ce qui s'est ajouté sur ton Mac, jour par jour, avec l'heure et la taille, et si c'est encore là. Une courbe suit ta place libre. Vigyl peut te prévenir quand tu perds plus de 10, 20 ou 50 Go en un jour.
+Tout ce qui s'est ajouté sur ton Mac, jour par jour, avec l'heure et la taille, et si c'est encore là. Une courbe suit ta place libre. Vigyl peut te prévenir quand tu perds plus de 10, 20 ou 50 Go en un jour. Tu peux aussi demander à l'assistant ce qui a pris ta place et ce que tu peux récupérer.
 
 ### Pour les développeurs
 

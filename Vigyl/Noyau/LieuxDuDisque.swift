@@ -118,6 +118,33 @@ nonisolated enum LieuxDuDisque {
         return p
     }
 
+    static func seul(_ lieu: String, jusque: ContinuousClock.Instant? = nil) -> UInt64? {
+        let posésSeuls = lieu.hasSuffix(posés)
+        guard let c = strdup(posésSeuls ? String(lieu.dropLast(posés.count)) : lieu) else { return nil }
+        defer { free(c) }
+        var racines: [UnsafeMutablePointer<CChar>?] = [c, nil]
+        guard access(c, F_OK) == 0, let f = fts_open(&racines, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV | FTS_NOSTAT, nil) else { return nil }
+        defer { fts_close(f) }
+        var l = attrlist()
+        l.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        l.forkattr = attrgroup_t(ATTR_CMNEXT_PRIVATESIZE)
+        var t = [UInt8](repeating: 0, count: 64), somme: UInt64 = 0, vus = 0
+        while let e = fts_read(f) {
+            vus += 1
+            if vus & 1_023 == 0, Task.isCancelled || jusque.map({ ContinuousClock.now > $0 }) == true { return nil }
+            let genre = Int32(e.pointee.fts_info)
+            if genre == FTS_D || genre == FTS_DP {
+                if posésSeuls, genre == FTS_D, e.pointee.fts_level > 0 { fts_set(f, e, FTS_SKIP) }
+                continue
+            }
+            guard getattrlist(e.pointee.fts_path, &l, &t, t.count, UInt32(FSOPT_NOFOLLOW | FSOPT_ATTR_CMN_EXTENDED)) == 0 else { continue }
+            // Les 4 premiers octets sont la longueur de la réponse : 12 quand la taille y est.
+            guard t.withUnsafeBytes({ $0.loadUnaligned(as: UInt32.self) }) >= 12 else { continue }
+            somme += t.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: UInt64.self) }
+        }
+        return somme
+    }
+
     // MARK: Nommer
 
     enum Genre: Sendable { case xcode, appareil, simulateur, cache, données, app, corbeille, àEmm, système, mémoire }

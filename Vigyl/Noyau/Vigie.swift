@@ -851,6 +851,7 @@ final class Vigie {
         }
         do {
             réglages = try Réglages.lis(depuis: fichierRéglages)
+            PagesMontrées.partagé.crypto = réglages.gardeCrypto
             trace("réglages", String(localized: "lecture détaillée des éléments d'ouverture : \(réglages.lectureDétaillée.titre)", comment: "Texte de Vigyl : trace, constat ou notification"))
         } catch {
             // Illisible : on garde les défauts en mémoire et on n'écrit RIEN par dessus (règle 1).
@@ -1927,7 +1928,7 @@ final class Vigie {
                         sousTitre: a.nom,
                         corps: TexteDAlerte.règleConseil + " " + String(localized: "Règle : \(a.règles.joined(separator: ", ")).", comment: "Fin d'une notification, règle d'Apple"))
             }
-            await rafraîchitRelevés()
+            rafraîchitBientôt()
         } catch {
             dernièreErreur = String(localized: "Capteur 7 : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification")
             trace("analyse", String(localized: "ÉCHEC d'écriture au journal : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification"))
@@ -2157,6 +2158,14 @@ final class Vigie {
                 if a.nature.exécutable { await analyse(a.chemin, nom: a.nom, silencieuseSiRienNeRéagit: true) }
                 continue
             }
+            // UNE COMPILATION N'ÉCRIT PLUS UNE LIGNE PAR FICHIER. Les règles d'Apple passent quand même sur chacun, et une règle
+            // qui réagit écrit et prévient comme toujours. Ce qui vient du réseau n'entre jamais ici.
+            if !a.venuDuRéseau, compteDansLaRafale(a) {
+                range(a)
+                états[.arrivées] = .actif(dernierPassage: horloge.maintenant())
+                if a.nature.exécutable { await analyse(a.chemin, nom: a.nom, silencieuseSiRienNeRéagit: true) }
+                continue
+            }
             let intention = MesureIntention.maintenant()
             // Ce qui vient du réseau ET peut s'exécuter mérite ton regard. Le reste est daté, sans bruit.
             let appliqué = niveauAppliqué((a.venuDuRéseau && a.nature.exécutable) ? .interruption : .journal,
@@ -2185,7 +2194,7 @@ final class Vigie {
                             sousTitre: "\(a.nature.texte.capitalized)\(a.téléchargéPar.map { String(localized: ", téléchargé par \($0)") } ?? ""). \(signature).",
                             corps: TexteDAlerte.arrivéeConseil)
                 }
-                await rafraîchitRelevés()
+                rafraîchitBientôt()
             } catch {
                 dernièreErreur = String(localized: "Capteur 6 : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification")
                 trace("arrivées", String(localized: "ÉCHEC d'écriture au journal : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification"))
@@ -2200,6 +2209,45 @@ final class Vigie {
             if a.venuDuRéseau, a.nature.exécutable || a.nature == .archive {
                 Task { await self.vérifieEnLigne(chemin: a.chemin, nom: a.nom, àLaDemande: false) }
             }
+        }
+    }
+
+    /// 20 fichiers LOCAUX par minute ont leur ligne, les suivants sont comptés. Rapport de macOS du 30 décembre 2026 : 2,1 Go écrits
+    /// en 2 h 35 et 69 % d'un cœur, une ligne d'arrivée et une ligne d'analyse par fichier produit sur ce Mac. 20 : à la main,
+    /// personne ne crée autant de programmes en une minute.
+    static let localesParMinute = 20
+    private var rafale: (début: Date, lignes: Int, comptées: [String: Int]) = (.distantPast, 0, [:])
+
+    /// Vrai si ce fichier est seulement compté. Le premier compté programme la ligne qui les résume, à la fin de la minute.
+    private func compteDansLaRafale(_ a: Arrivée) -> Bool {
+        let maintenant = horloge.maintenant()
+        // Une minute dont le résumé n'est pas encore parti n'est jamais effacée.
+        if rafale.comptées.isEmpty, maintenant.timeIntervalSince(rafale.début) >= 60 { rafale = (maintenant, 0, [:]) }
+        guard rafale.lignes >= Self.localesParMinute else { rafale.lignes += 1; return false }
+        if rafale.comptées.isEmpty {
+            Task { @MainActor in
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                await self.résumeLaRafale()
+            }
+        }
+        let dossier = ((a.chemin as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
+        rafale.comptées[dossier, default: 0] += 1
+        return true
+    }
+
+    private func résumeLaRafale() async {
+        let comptées = rafale.comptées
+        // La minute suivante repart avec ses lignes déjà prises : tant que la compilation dure, un résumé par minute et rien d'autre.
+        rafale = (horloge.maintenant(), Self.localesParMinute, [:])
+        guard let principal = comptées.max(by: { $0.value < $1.value })?.key else { return }
+        let texte = String(localized: "Fichiers créés sur ce Mac en une minute, comptés sans une ligne chacun : \(comptées.values.reduce(0, +)). Le plus souvent dans \(principal)", comment: "Résumé d'une rafale de fichiers locaux, par exemple une compilation ; le dernier mot est un dossier")
+        trace("arrivées", texte)
+        do {
+            try await journal.ajoute(Constat(capteur: .arrivées, sujet: .contrôle(nom: "rafale"), trace: texte,
+                                             intention: MesureIntention.maintenant(), niveau: .journal))
+            rafraîchitBientôt()
+        } catch {
+            trace("arrivées", String(localized: "ÉCHEC d'écriture au journal : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification"))
         }
     }
 
@@ -2449,7 +2497,7 @@ final class Vigie {
     var remplacementsÀRegarder: [RemplacementDAdresse] { remplacementsDAdresse.filter { !alertesVues.contains($0.id) } }
 
     private func guetteLeRemplacement(contenu: String, famille: AdresseCrypto.Famille?, premierPlan: String?, saut: Int) async {
-        guard let famille else { dernièreAdresse = nil; return }
+        guard let famille, réglages.gardeCrypto else { dernièreAdresse = nil; return }
         let valeur = contenu.trimmingCharacters(in: .whitespacesAndNewlines)
         let maintenant = horloge.maintenant()
         trace("intention", String(localized: "adresse \(famille.nom) copiée (forme seule, jamais le contenu)", comment: "Texte de Vigyl : trace, constat ou notification"))
@@ -3227,6 +3275,31 @@ final class Vigie {
         }
     }
 
+    func règle(gardeCrypto allumée: Bool) {
+        guard allumée || blocagesD106.isEmpty else { return }
+        metDeCôtéLesRéglagesIllisibles()
+        var nouveaux = réglages
+        nouveaux.gardeCrypto = allumée
+        guard nouveaux != réglages else { return }
+        do {
+            try nouveaux.écris(dans: fichierRéglages)
+            réglages = nouveaux
+            réglagesIllisibles = nil
+            PagesMontrées.partagé.crypto = allumée
+            trace("réglages", allumée
+                  ? String(localized: "Garde crypto allumée", comment: "Texte de Vigyl : trace, constat ou notification")
+                  : String(localized: "Garde crypto éteinte : page cachée, portefeuilles, extensions et adresses copiées plus surveillés", comment: "Texte de Vigyl : trace, constat ou notification"))
+            if allumée { Task { await relisLeCoffre() } } else {
+                coffre = nil
+                dernièreAdresse = nil
+                remplacementsDAdresse = []
+            }
+        } catch {
+            dernièreErreur = String(localized: "Réglages : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification")
+            trace("réglages", String(localized: "ÉCHEC d'écriture, le réglage n'est PAS appliqué : \(String(describing: error))", comment: "Texte de Vigyl : trace, constat ou notification"))
+        }
+    }
+
     func règle(lectureDétaillée mode: ModeLectureDétaillée) {
         metDeCôtéLesRéglagesIllisibles()
         var nouveaux = réglages
@@ -3875,7 +3948,7 @@ final class Vigie {
     }
 
     func relisLeCoffre() async {
-        guard !lectureDuCoffre else { return }
+        guard réglages.gardeCrypto, !lectureDuCoffre else { return }
         lectureDuCoffre = true
         defer { lectureDuCoffre = false }
         // LA LISTE DU CAPTEUR 8 PLUS UNE LECTURE DIRECTE DE /Applications ET ~/Applications. Le
@@ -3887,6 +3960,8 @@ final class Vigie {
         let directes = await Task.detached(priority: .utility) { Self.applicationsDesDossiers() }.value
         apps += directes.filter { !connus.contains($0.chemin) }
         let état = await gardeCrypto.relis(applications: apps, maintenant: horloge.maintenant(), reconnues: extensionsReconnues)
+        // Éteinte pendant la lecture : ce qui vient d'être lu ne sert plus.
+        guard réglages.gardeCrypto else { return }
         coffre = état
         let refusés = état.navigateurs.filter { if case .refusé = $0.lecture { true } else { false } }.map(\.navigateur)
         trace("crypto", String(localized: "coffre relu en \(état.duréeMs) ms : \(état.apps.count) applications de portefeuille, \(état.apps.filter(\.alerte).count) à regarder ; navigateurs refusés par macOS : \(refusés.isEmpty ? String(localized: "aucun") : refusés.joined(separator: ", "))", comment: "Texte de Vigyl : trace, constat ou notification"))
@@ -3960,6 +4035,18 @@ final class Vigie {
     /// Nombre de relevés gardés en mémoire pour l'historique. 500 : deux jours de battements,
     /// au delà on lit le disque.
     static let relevésEnMémoire = 500
+
+    /// Au plus une relecture par seconde, pour ce qui arrive en rafale. Une relecture par fichier occupait 23 échantillons sur 24.
+    private func rafraîchitBientôt() {
+        guard !relectureDemandée else { return }
+        relectureDemandée = true
+        Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(1)) } catch {}
+            self.relectureDemandée = false
+            await self.rafraîchitRelevés()
+        }
+    }
+    private var relectureDemandée = false
 
     func rafraîchitRelevés() async {
         do { derniersRelevés = try await journal.derniers(Self.relevésEnMémoire) }
@@ -4673,8 +4760,16 @@ extension Vigie {
             ÉlémentPersistance(id: "exemple.\(i)", emplacement: .agentsUtilisateur, nom: "com.example.\(éditeurs[i / 4]).\(genres[i % 4])", détail: "", empreinte: "",
                                premièreVue: maintenant, dernièreModification: maintenant)
         }
-        fichiersSurface = (0..<31).map { i in
-            FichierExécutable(chemin: "/exemple/\(i)", famille: .environnement, description: "", empreinte: "", premièreVue: maintenant, dernièreModification: maintenant)
+        // Des projets inventés, avec les fichiers que Vigyl suit vraiment : « /exemple/0 » ne montrait rien.
+        let projets = ["Weather", "Website", "Game", "Notes", "Shop", "Scripts"]
+        let suivis: [(FamilleExécution, String, String)] = [
+            (.mcpProjet, ".mcp.json", "command: npx weather-server"), (.agentProjet, ".claude/settings.json", "hook: npm run lint"),
+            (.tâchesÉditeur, ".vscode/tasks.json", "runOn: folderOpen, npm start"), (.environnement, "package.json", "postinstall: node setup.js"),
+            (.git, ".git/config", "core.hooksPath = .hooks"),
+        ]
+        fichiersSurface = projets.flatMap { p in suivis.map { s in (p, s) } }.enumerated().map { i, x in
+            FichierExécutable(chemin: NSHomeDirectory() + "/Projects/\(x.0)/\(x.1.1)", famille: x.1.0, description: x.1.2, empreinte: "", premièreVue: maintenant,
+                              dernièreModification: maintenant.addingTimeInterval(-Double(i) * 41_000))
         }
         montreLesFichiersEtLesAlertesFictifs(maintenant)
         // Les neuf vrais contrôles, avec les réponses d'un Mac bien réglé. Les textes sont ceux de CapteurPosture, déjà au catalogue.

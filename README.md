@@ -90,6 +90,8 @@ It works on almost every line of the app: a process, a connection, a file, a set
 
 **You choose the AI.** A local one with **Ollama** or **LM Studio**, so nothing leaves your Mac. Or your own key for **ChatGPT, Claude, Gemini, Grok, Mistral or Groq**, or any compatible API. Several of them have a free tier. Until you connect one, the AI is off.
 
+**Ask about your Mac.** A general question goes with a short summary: alerts, memory, processor, heat, free space. A question about your disk goes with what Vigyl measured, including the names of the folders and large files. The conversation shows you the disk summary. With a local AI, it stays on your Mac.
+
 **You can drop a file** in the conversation. Keys and passwords it recognizes are masked first, and you can read the exact text before it goes. If the file contains hidden orders for the AI, Vigyl points them out.
 
 **It stays in its place.** Nothing is sent without a click. The AI cannot delete, block or unblock anything. The buttons under an answer come from Vigyl, not from the AI.
@@ -145,6 +147,8 @@ A common attack today is a web page that asks you to copy a command and paste it
 - **The address you copy.** If another address replaces it right after, Vigyl empties the clipboard and warns you.
 
 It never opens your vault, and never asks for your recovery phrase.
+
+No crypto? Turn this page off in **Settings**: it goes away, and Vigyl stops watching wallets and the addresses you copy.
 
 ## Alerts
 
@@ -246,7 +250,7 @@ Your apps, sorted by how long you have not opened them. Remove several at once. 
   <img src="images/space.png" width="820" alt="A chart of the free space over a week, then what was written each day, largest first">
 </p>
 
-Everything that was added to your Mac, day by day, with the time and the size, and whether it is still there. A chart follows your free space. Vigyl can notify you when you lose more than 10, 20 or 50 GB in one day.
+Everything that was added to your Mac, day by day, with the time and the size, and whether it is still there. A chart follows your free space. Vigyl can notify you when you lose more than 10, 20 or 50 GB in one day. You can also ask the assistant what took your space and what you can get back.
 
 ### For developers
 

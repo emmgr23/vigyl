@@ -65,6 +65,9 @@ struct ChapitreDuGuide: Identifiable {
     // MARK: Les articles
 
     static let articles: [ArticleDuGuide] = ChapitreDuGuide.tous.flatMap(\.articles)
+    /// Les chapitres qu'on montre : celui de Garde crypto part avec sa page.
+    static var chapitres: [ChapitreDuGuide] { ChapitreDuGuide.tous.filter { $0.id != "crypto" || PagesMontrées.partagé.crypto } }
+    static var gestesMontrés: [String] { gestes.filter { $0 != "portefeuilles" || PagesMontrées.partagé.crypto } }
     static func article(_ id: String) -> ArticleDuGuide? { articles.first { $0.id == id } }
     static func chapitre(de id: String) -> ChapitreDuGuide? { ChapitreDuGuide.tous.first { $0.articles.contains { $0.id == id } } }
     /// L'article qui déplie cette fiche du clic droit.
@@ -102,7 +105,7 @@ struct ChapitreDuGuide: Identifiable {
         let mots = plat(q).split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !vides.contains($0) }
         guard !mots.isEmpty else { return [] }
         var notes: [(ArticleDuGuide, Int)] = []
-        for c in ChapitreDuGuide.tous {
+        for c in chapitres {
             for a in c.articles {
                 let titre = plat(a.titre), corps = plat(([a.réponse, a.note ?? "", c.titre] + a.étapes.map(\.texte)).joined(separator: " "))
                 var total = 0

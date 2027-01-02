@@ -158,7 +158,7 @@ final class Assistant {
     private(set) var erreurDeConnexion = false
     /// La dernière question, tant que rien ne lui a répondu : « Réessayer » la renvoie sans la réécrire.
     var questionSansRéponse: String? {
-        guard let d = messagesAffichés.last, d.auteur == .emm else { return nil }
+        guard let d = messagesAffichés.last(where: { $0.bilan != true }), d.auteur == .emm else { return nil }
         return d.texte
     }
     /// Ce qu'un service refuse, en clair : son propre message dit « You're log out. Please login », sans dire de quoi il parle.
@@ -272,7 +272,10 @@ final class Assistant {
         await envoie(String(localized: "Qu'est-ce que c'est, à quoi ça sert, et est-ce que je risque quelque chose si je l'efface ?", comment: "Question envoyée au modèle par le bouton d'un dossier ou d'un fichier"), magasin)
     }
 
-    func envoie(_ question: String, _ magasin: MagasinConnexions) async {
+    /// 10 minutes : « et ça, je peux l'effacer ? » posé après un bilan parle encore du disque.
+    private static let suiteDuBilan: TimeInterval = 600
+
+    func envoie(_ question: String, _ magasin: MagasinConnexions, vigie: Vigie? = nil) async {
         var propre = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let jointe = pièceJointe
         // Un fichier glissé sans question : la question la plus probable, écrite par Vigyl.
@@ -282,15 +285,42 @@ final class Assistant {
         guard !propre.isEmpty, !réponseEnCours else { return }
         erreurConversation = nil
         erreurDeConnexion = false
+        réponseEnCours = true
+        defer { réponseEnCours = false }
 
         let carte = carteAffichée
-        let dernier = messagesAffichés.last
+        let dernier = messagesAffichés.last { $0.bilan != true }
+        // CE QUE VIGYL JOINT DE LUI MÊME. Une question sur la place reçoit le bilan du disque, même si une autre fiche est ouverte ; une
+        // question sans sujet reçoit l'état du Mac. Un fichier joint parle de lui même.
+        var duDisque = false, surUnDossier = false
+        if case .emplacementDisque = carte?.sujet { surUnDossier = true }
+        if let vigie, jointe == nil, !surUnDossier {
+            let récent = messagesAffichés.last { $0.bilan == true }.map { Date().timeIntervalSince($0.date) < Self.suiteDuBilan } ?? false
+            duDisque = récent || QuestionSurLeDisque.enEstUne(propre, surNettoyer: vigie.rubriqueAffichée == Rubrique.ménage.titre)
+        }
+        let duMac = vigie != nil && jointe == nil && !duDisque && carte == nil
         if !(dernier?.auteur == .emm && dernier?.texte == propre && dernier?.sujet == carte?.sujet
              && dernier?.pièceJointe == jointe?.nom) {
             var m = MessageConversation(auteur: .emm, texte: propre, date: Date(),
                                         sujet: carte?.sujet, sujetTitre: carte?.titre)
             m.pièceJointe = jointe?.nom
+            if duMac { m.contexte = String(localized: "Avec l'état de ce Mac", comment: "Sous une question : ce que Vigyl a joint") }
             pose(m)
+        }
+        var mesuré: String?
+        if duDisque {
+            let b = await JournalDuDisque.partagé.bilan(jours: QuestionSurLeDisque.jours(propre))
+            mesuré = b
+            // Un bilan par conversation et par 10 minutes : le suivant part, sans se répéter à l'écran. « Réessayer » remplace l'ancien.
+            if messages.last?.bilan == true { messages.removeLast() }
+            if !(messagesAffichés.last { $0.bilan == true }.map { Date().timeIntervalSince($0.date) < Self.suiteDuBilan } ?? false) {
+                let c = magasin.connexionsActives.first
+                var n = MessageConversation(auteur: .vigyl, texte: b + (c.map { "\n\n" + ($0.fournisseur.estLocal
+                    ? String(localized: "Ce bilan part avec ta question à « \($0.nom) », sur ce Mac.", comment: "Sous le bilan du disque ; un nom de connexion")
+                    : String(localized: "Ce bilan, avec ces noms de dossiers et de fichiers, part avec ta question à « \($0.nom) ».", comment: "Sous le bilan du disque ; un nom de connexion")) } ?? ""), date: Date(), sujet: carte?.sujet, sujetTitre: carte?.titre)
+                n.bilan = true
+                pose(n)
+            }
         }
 
         guard let connexion = magasin.connexionsActives.first else {
@@ -310,14 +340,17 @@ final class Assistant {
         }
 
         var fiche: String?
-        if let c = carte, !c.introuvable {
+        if let mesuré { fiche = mesuré + "\n\n" + MarcheC.consigneDuDisque }
+        else if duMac, let vigie { fiche = await ÉtatDuMac.fiche(vigie) }
+        else if let c = carte, !c.introuvable {
             fiche = MarcheC.fiche(titre: c.titre, explicationLocale: c.explicationLocale, faits: c.faits)
         }
         // Les derniers tours, dans l'ordre. `MarcheC` n'en garde que trois paires : au delà, chaque
         // question renverrait toute la conversation et le coût monterait en carré.
         // L'historique envoyé suit le MÊME filtre que l'affichage : une question posée sur
         // usbmuxd ne doit pas traîner le contexte de .mcp.json, ni à l'écran ni dans la requête.
-        let historique: [(rôle: String, texte: String)] = messagesAffichés.dropLast().compactMap {
+        // Le bilan se pose APRÈS la question : sans l'écarter d'abord, c'est lui que `dropLast` retirait, et la question partait deux fois.
+        let historique: [(rôle: String, texte: String)] = messagesAffichés.filter { $0.bilan != true }.dropLast().compactMap {
             switch $0.auteur {
             case .emm: ("user", $0.texte)
             case .modèle: ("assistant", $0.texte)
@@ -330,11 +363,9 @@ final class Assistant {
         var complément: String?
         if case .emplacementDisque = carte?.sujet { complément = MarcheC.consigneEffacement }
 
-        réponseEnCours = true
-        defer { réponseEnCours = false }
         do {
             let g = try await MarcheC.répond(question: propre, fiche: fiche, historique: historique,
-                                             pièceJointe: jointe?.bloc, complément: complément,
+                                             pièceJointe: jointe?.bloc, complément: complément, attente: duDisque ? MarcheC.attenteDuDisque : MarcheC.délai,
                                              connexion: connexion, clé: secret)
             // Envoyé : la pièce part avec cette question et pas avec la suivante.
             if pièceJointe == jointe { pièceJointe = nil }

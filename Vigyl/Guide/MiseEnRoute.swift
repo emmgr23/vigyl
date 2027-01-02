@@ -61,6 +61,7 @@ import UserNotifications
             switch self {
             case .ouverture: String(localized: "Sinon, plus rien n'est surveillé après un redémarrage.", comment: "Mise en route")
             case .notifications: String(localized: "Pour te prévenir quand sa fenêtre est fermée.", comment: "Mise en route")
+            case .disque where !PagesMontrées.partagé.crypto: String(localized: "Pour ranger tes icônes et mesurer tout ton disque. macOS te demandera de rouvrir Vigyl.", comment: "Mise en route")
             case .disque: String(localized: "Pour ranger tes icônes, vérifier tes extensions de portefeuille et mesurer tout ton disque. macOS te demandera de rouvrir Vigyl.", comment: "Mise en route")
             case .réseau: String(localized: "Pour voir et couper les connexions. macOS pose deux questions.", comment: "Mise en route")
             }

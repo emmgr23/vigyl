@@ -163,7 +163,7 @@ struct VueAssistant: View {
                         }
                         if let e = assistant.erreurConversation {
                             CarteDErreur(texte: e, versLesConnexions: assistant.erreurDeConnexion,
-                                         réessaie: assistant.questionSansRéponse.map { q in { Task { await assistant.envoie(q, connexions) } } })
+                                         réessaie: assistant.questionSansRéponse.map { q in { Task { await assistant.envoie(q, connexions, vigie: vigie) } } })
                         }
                         Color.clear.frame(height: 1).id("bas")
                     }
@@ -368,7 +368,7 @@ struct VueAssistant: View {
         guard !assistant.réponseEnCours else { return }
         let q = question
         question = ""
-        Task { await assistant.envoie(q, connexions) }
+        Task { await assistant.envoie(q, connexions, vigie: vigie) }
     }
 
 }
@@ -528,6 +528,7 @@ private struct MessageVue: View {
             HStack(spacing: 5) { croix; date }.opacity(survolé ? 1 : 0)
             VStack(alignment: .leading, spacing: 5) {
                 texte
+                if let c = message.contexte { Label(c, systemImage: "checkmark.seal").font(.system(size: 12)).foregroundStyle(Thème.texteSecondaire) }
                 if let pj = message.pièceJointe { Label(pj, systemImage: "paperclip").font(.system(size: 12)).foregroundStyle(Thème.texteSecondaire) }
             }
             .padding(.horizontal, 13).padding(.vertical, 9)
@@ -595,7 +596,7 @@ private struct MessageVue: View {
     }
 
     @ViewBuilder private var texte: some View {
-            Text(message.auteur == .modèle ? Self.miseEnForme(message.texte) : AttributedString(message.texte))
+            Text(message.auteur == .modèle || message.bilan == true ? Self.miseEnForme(message.texte) : AttributedString(message.texte))
                 .font(.system(size: 13.5)).lineSpacing(3).foregroundStyle(Thème.texte).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 // Les deux gestes d'un texte de modèle, et AUCUN autre : révéler un dossier, copier

@@ -202,7 +202,7 @@ nonisolated enum MarcheC {
     /// OpenAI : à l'appelant de la composer, à celui ci de la poster et de lire la réponse.
     private static func poste(_ messages: [[String: String]], connexion: ConnexionIA,
                               clé: String, caractèresEnvoyés: Int,
-                              libre: Bool = false) async throws -> Glose {
+                              libre: Bool = false, attente: TimeInterval = délai) async throws -> Glose {
         guard !connexion.modèle.isEmpty else { throw Erreur.aucunModèleChoisi }
 
         // LA TEMPÉRATURE N'EST PAS POUR TOUS. La page « OpenAI SDK compatibility » d'Anthropic, lue le 27 décembre 2026 : ses
@@ -211,7 +211,7 @@ nonisolated enum MarcheC {
         // Claude dans le catalogue puis refusait chaque question. Un autre service qui la refuse est redemandé sans elle.
         var corps: [String: Any] = ["model": connexion.modèle, "messages": messages]
         if connexion.fournisseur != .claude { corps["temperature"] = température }
-        var requête = URLRequest(url: try adresse(connexion.urlAPI), timeoutInterval: délai)
+        var requête = URLRequest(url: try adresse(connexion.urlAPI), timeoutInterval: attente)
         requête.httpMethod = "POST"
         requête.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if !clé.isEmpty { requête.setValue("Bearer " + clé, forHTTPHeaderField: "Authorization") }
@@ -257,9 +257,21 @@ nonisolated enum MarcheC {
     la corbeille, pas à une commande du Terminal.
     """, comment: "Consigne ajoutée quand la question porte sur un fichier ou un dossier")
 
+    static let consigneDuDisque = String(localized: """
+    LA QUESTION PORTE SUR LA PLACE DU DISQUE. Le bilan mesuré par Vigyl est joint : sers toi de ses chiffres, n'en invente aucun, et ne demande \
+    pas de capture. La limite de cinq phrases ne vaut pas ici. Réponds en quatre parties courtes : 1. ce qui s'est passé, en deux ou \
+    trois phrases ; 2. ce qui s'est ajouté, du plus gros au plus petit, en disant ce que c'est ; 3. ce qui prend le plus de place ; \
+    4. ce qu'on peut effacer, du plus sûr au plus risqué, avec ce que ça rend VRAIMENT et où cliquer. Quand le bilan donne une taille \
+    affichée et une taille réelle, c'est la réelle qui compte. Une chute sans fichier se dit telle quelle. Ce qui est à la personne \
+    (ses films, ses jeux, ses projets) se signale, et c'est elle qui décide. Ne conseille jamais d'effacer les données d'une app sans dire ce \
+    qui serait perdu. Réponds dans la langue de la question, sans tiret cadratin.
+    """, comment: "Consigne ajoutée quand la question porte sur la place du disque")
+    /// 180 s : une réponse en quatre parties, sur un modèle local, dépasse la minute.
+    static let attenteDuDisque: TimeInterval = 180
+
     static func répond(question: String, fiche: String?,
                        historique: [(rôle: String, texte: String)],
-                       pièceJointe: String? = nil, complément: String? = nil,
+                       pièceJointe: String? = nil, complément: String? = nil, attente: TimeInterval = délai,
                        connexion: ConnexionIA, clé: String) async throws -> Glose {
         var messages: [[String: String]] = [["role": "system", "content": consigneConversation + (complément.map { "\n" + $0 } ?? "")]]
         if let f = fiche {
@@ -276,7 +288,7 @@ nonisolated enum MarcheC {
 
         let taille = messages.reduce(0) { $0 + ($1["content"]?.count ?? 0) }
         let brut = try await poste(messages, connexion: connexion, clé: clé, caractèresEnvoyés: taille,
-                                   libre: true)
+                                   libre: true, attente: attente)
         // Une réponse libre n'est pas un JSON contraint : `lis` la reprend telle quelle, avec sa
         // propre borne, et `apporte` n'a pas de sens ici.
         return Glose(phrase: brut.phrase, apporte: true, modèle: brut.modèle,

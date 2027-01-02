@@ -813,7 +813,7 @@ struct VueWidgets: View {
 
     private var cases: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 6)], spacing: 6) {
-            ForEach(WidgetDeBarre.allCases) { caseDe($0) }
+            ForEach(WidgetDeBarre.allCases.filter { $0 != .portefeuilles || PagesMontrées.partagé.crypto }) { caseDe($0) }
         }
         .padding(10).surfaceDeCarte(rayon: 14)
         // Lâcher un widget de la barre sur les cases le retire de la barre.
